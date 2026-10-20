@@ -16,6 +16,7 @@ public:
 
     void gotoLine(int line);
     int currentLineNumber() const;
+    int currentColumnNumber() const;
 
     LaTeXCompleter* completer() const { return m_completer; }
     void setProjectPath(const QString& projectPath) { m_projectPath = projectPath; }

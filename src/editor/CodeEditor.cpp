@@ -160,6 +160,10 @@ int CodeEditor::currentLineNumber() const {
     return textCursor().blockNumber() + 1;
 }
 
+int CodeEditor::currentColumnNumber() const {
+    return textCursor().positionInBlock() + 1;
+}
+
 QString CodeEditor::textUnderCursor() const {
     QTextCursor tc = textCursor();
     tc.select(QTextCursor::WordUnderCursor);

@@ -42,6 +42,14 @@ signals:
     void exitClicked();
     void autoCompileModeChanged(AutoCompileMode mode);
 
+    // View & Layout Actions
+    void toggleExplorerClicked();
+    void togglePreviewClicked();
+    void toggleDiagnosticsClicked();
+    void resetLayoutClicked();
+    void closeTabClicked();
+    void closeAllTabsClicked();
+
     // Native window controls
     void minimizeClicked();
     void maximizeClicked();
@@ -58,9 +66,11 @@ private slots:
 private:
     void setupUi();
 
-    // Brand & File Menu
+    // Brand & File / View Menus
     QPushButton* m_btnFileMenu = nullptr;
     QMenu* m_fileMenu = nullptr;
+    QPushButton* m_btnViewMenu = nullptr;
+    QMenu* m_viewMenu = nullptr;
 
     // Action buttons (Compile, Auto, Templates)
     QPushButton* m_btnCompile = nullptr;

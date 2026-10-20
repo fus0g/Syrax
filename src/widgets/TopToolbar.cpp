@@ -106,6 +106,42 @@ void TopToolbar::setupUi() {
     m_btnFileMenu->setMenu(m_fileMenu);
     leftLayout->addWidget(m_btnFileMenu);
 
+    // Top Bar View Menu Button
+    m_btnViewMenu = new QPushButton(QStringLiteral("View"), leftContainer);
+    m_btnViewMenu->setObjectName(QStringLiteral("btnFileMenu"));
+    m_viewMenu = new QMenu(m_btnViewMenu);
+    m_viewMenu->setObjectName(QStringLiteral("topFileMenu"));
+
+    auto* actExplorer = m_viewMenu->addAction(QIcon(QStringLiteral(":/icons/folder.svg")), QStringLiteral("Project Explorer"));
+    actExplorer->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_B));
+    connect(actExplorer, &QAction::triggered, this, &TopToolbar::toggleExplorerClicked);
+
+    auto* actPreview = m_viewMenu->addAction(QIcon(QStringLiteral(":/icons/file-pdf.svg")), QStringLiteral("PDF Preview"));
+    actPreview->setShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_P));
+    connect(actPreview, &QAction::triggered, this, &TopToolbar::togglePreviewClicked);
+
+    auto* actDiagnostics = m_viewMenu->addAction(QIcon(QStringLiteral(":/icons/alert-circle.svg")), QStringLiteral("Diagnostics & Log"));
+    actDiagnostics->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_J));
+    connect(actDiagnostics, &QAction::triggered, this, &TopToolbar::toggleDiagnosticsClicked);
+
+    m_viewMenu->addSeparator();
+
+    auto* actCloseTab = m_viewMenu->addAction(QStringLiteral("Close Active Tab"));
+    actCloseTab->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_W));
+    connect(actCloseTab, &QAction::triggered, this, &TopToolbar::closeTabClicked);
+
+    auto* actCloseAll = m_viewMenu->addAction(QStringLiteral("Close All Tabs"));
+    actCloseAll->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_W));
+    connect(actCloseAll, &QAction::triggered, this, &TopToolbar::closeAllTabsClicked);
+
+    m_viewMenu->addSeparator();
+
+    auto* actResetLayout = m_viewMenu->addAction(QIcon(QStringLiteral(":/icons/refresh.svg")), QStringLiteral("Reset Window Layout"));
+    connect(actResetLayout, &QAction::triggered, this, &TopToolbar::resetLayoutClicked);
+
+    m_btnViewMenu->setMenu(m_viewMenu);
+    leftLayout->addWidget(m_btnViewMenu);
+
     leftContainer->installEventFilter(this);
     mainLayout->addWidget(leftContainer);
 

@@ -1,13 +1,30 @@
 #pragma once
 
 #include <QWidget>
+#include <QTabWidget>
 #include <QLabel>
-#include <QPushButton>
-#include <QStackedWidget>
-#include <QPlainTextEdit>
+#include <QList>
+#include <QIcon>
 #include "CodeEditor.h"
 #include "ImageViewerWidget.h"
 #include "../preview/PdfPreviewWidget.h"
+
+enum class TabContentType {
+    Text,
+    Image,
+    Pdf
+};
+
+struct EditorTabItem {
+    QString filePath;
+    QString fileName;
+    TabContentType type = TabContentType::Text;
+    QWidget* widget = nullptr;
+    CodeEditor* editor = nullptr;
+    ImageViewerWidget* imageViewer = nullptr;
+    PdfPreviewWidget* pdfPreview = nullptr;
+    bool isModified = false;
+};
 
 class EditorPane : public QWidget {
     Q_OBJECT
@@ -16,47 +33,87 @@ public:
     explicit EditorPane(QWidget* parent = nullptr);
     ~EditorPane() override = default;
 
-    CodeEditor* editor() const { return m_editor; }
-    PdfPreviewWidget* pdfPreview() const { return m_pdfPreview; }
-    QPlainTextEdit* streamInspector() const { return m_streamInspector; }
-    ImageViewerWidget* imageViewer() const { return m_imageViewer; }
+    // Open & Tab Management
+    bool openFile(const QString& fullPath, const QString& projectRoot);
+    bool openText(const QString& fullPath, const QString& projectRoot);
+    bool openPdf(const QString& fullPath, const QString& projectRoot);
+    bool openImage(const QString& fullPath, const QString& projectRoot);
 
-    void setFilePath(const QString& fullPath, const QString& projectRoot);
-    void openPdf(const QString& fullPath, const QString& projectRoot);
-    void openText(const QString& fullPath, const QString& projectRoot);
-    void openImage(const QString& fullPath, const QString& projectRoot);
+    bool closeTab(int index);
+    bool closeCurrentTab();
+    void closeOtherTabs(int keepIndex);
+    void closeTabsToRight(int fromIndex);
+    void closeAllTabs();
 
-    bool isPdf() const { return m_isPdf; }
-    bool isImage() const { return m_isImage; }
-    QString currentFilePath() const { return m_currentFilePath; }
+    void nextTab();
+    void prevTab();
+
+    // Saving
+    bool saveFile(int index);
+    bool saveCurrentFile();
+    bool saveAllFiles();
+
+    // Accessors
+    CodeEditor* currentEditor() const;
+    CodeEditor* editor() const { return currentEditor(); }
+    ImageViewerWidget* imageViewer() const;
+    PdfPreviewWidget* pdfPreview() const;
+
+    QString currentFilePath() const;
+    bool hasOpenFiles() const { return !m_tabs.isEmpty(); }
+    int tabCount() const { return m_tabs.size(); }
+    int currentTabIndex() const { return m_tabWidget ? m_tabWidget->currentIndex() : -1; }
+    QString filePathAt(int index) const;
+    bool isModifiedAt(int index) const;
+
+    bool isPdf() const;
+    bool isImage() const;
+
+    void setProjectRoot(const QString& root);
+    void updateCitationsFromBib(const QString& bibContent);
+
+    // Breadcrumb & file info
+    void updateActiveTabInfo();
 
 signals:
     void insertLatexSnippet(const QString& snippet);
+    void currentFileChanged(const QString& filePath);
+    void fileModifiedChanged(const QString& filePath, bool isModified);
+    void cursorInfoChanged(int line, int col);
+    void textChanged();
+    void compileRequested();
+    void saveRequested();
+    void syncForwardRequested(int line);
+    void syncBackwardRequested(int page, double x, double y);
+    void newFileRequested();
 
 public slots:
     void showEditor();
     void showVisualPdf();
-    void showStreamInspector();
     void showImageViewer();
+
+private slots:
+    void onTabCurrentChanged(int index);
+    void onTabBarContextMenuRequested(const QPoint& pos);
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     void setupUi();
-    void loadPdfStreamInspection(const QString& pdfPath);
+    void updatePlaceholderVisibility();
+    void updateTabDisplay(int index);
+    QIcon getFileIcon(const QString& filePath) const;
 
-    QStackedWidget* m_stack = nullptr;
-    CodeEditor* m_editor = nullptr;
-    PdfPreviewWidget* m_pdfPreview = nullptr;
-    QPlainTextEdit* m_streamInspector = nullptr;
-    ImageViewerWidget* m_imageViewer = nullptr;
+    QTabWidget* m_tabWidget = nullptr;
+    QWidget* m_emptyPlaceholder = nullptr;
+    QList<EditorTabItem> m_tabs;
 
+    // Breadcrumb bar
+    QWidget* m_breadcrumbBar = nullptr;
     QLabel* m_fileIcon = nullptr;
     QLabel* m_breadcrumb = nullptr;
 
-    QWidget* m_pdfToggleContainer = nullptr;
-    QPushButton* m_btnVisualDoc = nullptr;
-    QPushButton* m_btnStreamInspect = nullptr;
-
-    bool m_isPdf = false;
-    bool m_isImage = false;
-    QString m_currentFilePath;
+    QString m_projectRoot;
+    QString m_cachedBibContent;
 };

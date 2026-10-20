@@ -1,7 +1,7 @@
 #pragma once
 
 #include <QMainWindow>
-#include <QSplitter>
+#include <QDockWidget>
 #include <QTimer>
 #include <QEvent>
 #include "widgets/TopToolbar.h"
@@ -52,6 +52,11 @@ private slots:
     void onSyncBackward(int page, double x, double y);
     void onTextChanged();
     void onAutoCompileTimeout();
+    void onCurrentTabFileChanged(const QString& filePath);
+    void resetDockLayout();
+    void toggleExplorer();
+    void togglePreview();
+    void toggleDiagnostics();
 
 private:
     void setupUi();
@@ -60,8 +65,13 @@ private:
 
     TopToolbar* m_toolbar = nullptr;
     BottomStatusBar* m_statusBar = nullptr;
-    QSplitter* m_mainSplitter = nullptr;
-    QSplitter* m_verticalSplitter = nullptr;
+
+    // Docking System & Workspace
+    QMainWindow* m_dockWorkspace = nullptr;
+    QDockWidget* m_explorerDock = nullptr;
+    QDockWidget* m_previewDock = nullptr;
+    QDockWidget* m_diagnosticsDock = nullptr;
+
     ProjectTreeWidget* m_projectTree = nullptr;
     EditorPane* m_editorPane = nullptr;
     PdfPreviewWidget* m_pdfPreview = nullptr;

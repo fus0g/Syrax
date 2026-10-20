@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 #include "dialogs/TemplatesDialog.h"
+#include "widgets/DockTitleBarWidget.h"
 #include <QFileDialog>
 #include <QStandardPaths>
 #include <QDir>
@@ -11,6 +12,7 @@
 #include <QStyle>
 #include <QDesktopServices>
 #include <QUrl>
+#include <QShortcut>
 
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -30,23 +32,43 @@ MainWindow::MainWindow(const QString& initialPath, QWidget* parent)
     m_typingDebounceTimer.setInterval(350);
     connect(&m_typingDebounceTimer, &QTimer::timeout, this, &MainWindow::onAutoCompileTimeout);
 
-    // Editor signals
-    auto* editor = m_editorPane->editor();
-    connect(editor, &CodeEditor::textChanged, this, &MainWindow::onTextChanged);
-    connect(editor, &CodeEditor::compileRequested, this, &MainWindow::onCompileRequested);
-    connect(editor, &CodeEditor::saveRequested, this, &MainWindow::onSaveRequested);
-    connect(editor, &CodeEditor::syncForwardRequested, this, &MainWindow::onSyncForward);
+    // Multi-Tab Editor signals
+    connect(m_editorPane, &EditorPane::textChanged, this, &MainWindow::onTextChanged);
+    connect(m_editorPane, &EditorPane::compileRequested, this, &MainWindow::onCompileRequested);
+    connect(m_editorPane, &EditorPane::saveRequested, this, &MainWindow::onSaveRequested);
+    connect(m_editorPane, &EditorPane::syncForwardRequested, this, &MainWindow::onSyncForward);
+    connect(m_editorPane, &EditorPane::syncBackwardRequested, this, &MainWindow::onSyncBackward);
+    connect(m_editorPane, &EditorPane::cursorInfoChanged, m_statusBar, &BottomStatusBar::setCursorInfo);
+    connect(m_editorPane, &EditorPane::currentFileChanged, this, &MainWindow::onCurrentTabFileChanged);
+    connect(m_editorPane, &EditorPane::newFileRequested, this, &MainWindow::onNewFile);
+
+    connect(m_editorPane, &EditorPane::insertLatexSnippet, this, [this](const QString& snippet) {
+        if (!m_lastTexFilePath.isEmpty() && (m_editorPane->isImage() || m_editorPane->isPdf())) {
+            openFile(m_lastTexFilePath);
+        } else {
+            m_editorPane->showEditor();
+        }
+        if (m_editorPane->editor()) {
+            m_editorPane->editor()->insertPlainText(snippet);
+            m_editorPane->editor()->setFocus();
+        }
+    });
 
     // Compiler signals
     connect(m_compiler, &TectonicProcess::compilationStarted, this, &MainWindow::onCompilationStarted);
     connect(m_compiler, &TectonicProcess::compilationFinished, this, &MainWindow::onCompilationFinished);
 
-    // Preview and Diagnostics
+    // Preview Sync & Compile
     connect(m_pdfPreview, &PdfPreviewWidget::syncBackwardRequested, this, &MainWindow::onSyncBackward);
     connect(m_pdfPreview, &PdfPreviewWidget::refreshRequested, this, &MainWindow::onCompileRequested);
-    connect(m_editorPane->pdfPreview(), &PdfPreviewWidget::syncBackwardRequested, this, &MainWindow::onSyncBackward);
-    connect(m_editorPane->pdfPreview(), &PdfPreviewWidget::refreshRequested, this, &MainWindow::onCompileRequested);
-    connect(m_diagnostics, &DiagnosticsDrawer::jumpToLine, editor, &CodeEditor::gotoLine);
+
+    // Diagnostics navigation
+    connect(m_diagnostics, &DiagnosticsDrawer::jumpToLine, this, [this](int line) {
+        if (m_editorPane->editor()) {
+            m_editorPane->editor()->gotoLine(line);
+            m_editorPane->editor()->setFocus();
+        }
+    });
 
     if (!initialPath.isEmpty()) {
         QFileInfo fi(initialPath);
@@ -69,20 +91,20 @@ void MainWindow::setupUi() {
     setWindowTitle(QStringLiteral("Syrax"));
     setWindowIcon(QIcon(QStringLiteral(":/icons/sparkle.svg")));
     resize(1440, 900);
-    setMinimumSize(280, 200);
+    setMinimumSize(320, 240);
 
-    // Root container holding the unified single top bar and the workspace
+    // Root container holding the top bar, dock workspace, and status bar
     auto* rootWidget = new QWidget(this);
     rootWidget->setObjectName(QStringLiteral("rootWidget"));
     auto* rootLayout = new QVBoxLayout(rootWidget);
     rootLayout->setContentsMargins(0, 0, 0, 0);
     rootLayout->setSpacing(0);
 
-    // 1. Unified Top Title Bar (Shared for Icon, File Menu, Action Buttons, and Window Controls)
+    // 1. Unified Top Title Bar
     m_toolbar = new TopToolbar(rootWidget);
     rootLayout->addWidget(m_toolbar);
 
-    // File Menu Action Connections
+    // File Menu Connections
     connect(m_toolbar, &TopToolbar::newFileClicked, this, &MainWindow::onNewFile);
     connect(m_toolbar, &TopToolbar::newBibFileClicked, this, &MainWindow::onNewBibFile);
     connect(m_toolbar, &TopToolbar::newProjectClicked, this, &MainWindow::onNewProject);
@@ -95,6 +117,15 @@ void MainWindow::setupUi() {
     connect(m_toolbar, &TopToolbar::revealExplorerClicked, this, &MainWindow::onRevealInExplorer);
     connect(m_toolbar, &TopToolbar::closeProjectClicked, this, &MainWindow::onCloseProject);
 
+    // View Menu Connections
+    connect(m_toolbar, &TopToolbar::toggleExplorerClicked, this, &MainWindow::toggleExplorer);
+    connect(m_toolbar, &TopToolbar::togglePreviewClicked, this, &MainWindow::togglePreview);
+    connect(m_toolbar, &TopToolbar::toggleDiagnosticsClicked, this, &MainWindow::toggleDiagnostics);
+    connect(m_toolbar, &TopToolbar::resetLayoutClicked, this, &MainWindow::resetDockLayout);
+    connect(m_toolbar, &TopToolbar::closeTabClicked, this, [this]() { m_editorPane->closeCurrentTab(); });
+    connect(m_toolbar, &TopToolbar::closeAllTabsClicked, this, [this]() { m_editorPane->closeAllTabs(); });
+
+    // Window Buttons
     connect(m_toolbar, &TopToolbar::minimizeClicked, this, &MainWindow::showMinimized);
     connect(m_toolbar, &TopToolbar::maximizeClicked, this, [this]() {
         if (isMaximized()) {
@@ -105,86 +136,109 @@ void MainWindow::setupUi() {
     });
     connect(m_toolbar, &TopToolbar::closeClicked, this, &MainWindow::close);
 
-    // 2. Main Vertical Splitter: Workspace on top, Diagnostics Drawer on bottom
-    m_verticalSplitter = new QSplitter(Qt::Vertical, rootWidget);
-    m_verticalSplitter->setChildrenCollapsible(true);
-    m_verticalSplitter->setObjectName(QStringLiteral("verticalSplitter"));
+    // 2. Docking Workspace (Nested, Tabbed, Floating & Resizable Docks)
+    m_dockWorkspace = new QMainWindow(rootWidget);
+    m_dockWorkspace->setObjectName(QStringLiteral("dockWorkspace"));
+    m_dockWorkspace->setDockNestingEnabled(true);
+    m_dockWorkspace->setDockOptions(QMainWindow::AnimatedDocks |
+                                    QMainWindow::AllowNestedDocks |
+                                    QMainWindow::AllowTabbedDocks |
+                                    QMainWindow::GroupedDragging);
+    m_dockWorkspace->setCorner(Qt::TopLeftCorner, Qt::LeftDockWidgetArea);
+    m_dockWorkspace->setCorner(Qt::BottomLeftCorner, Qt::LeftDockWidgetArea);
+    m_dockWorkspace->setCorner(Qt::TopRightCorner, Qt::RightDockWidgetArea);
+    m_dockWorkspace->setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
 
-    // 3. Workspace Horizontal Splitter: [ File Tree | Editor Pane | PDF Preview ]
-    m_mainSplitter = new QSplitter(Qt::Horizontal, m_verticalSplitter);
-    m_mainSplitter->setChildrenCollapsible(true);
-    m_mainSplitter->setObjectName(QStringLiteral("mainSplitter"));
-
-    // A. Project File Tree
-    m_projectTree = new ProjectTreeWidget(m_mainSplitter);
+    // A. Project File Tree Dock
+    m_projectTree = new ProjectTreeWidget(m_dockWorkspace);
     m_projectTree->setMinimumWidth(0);
     connect(m_projectTree, &ProjectTreeWidget::fileSelected, this, &MainWindow::onFileSelected);
     connect(m_projectTree, &ProjectTreeWidget::fileCreated, this, &MainWindow::onFileCreated);
 
-    // B. Code Editor Pane
-    m_editorPane = new EditorPane(m_mainSplitter);
+    m_explorerDock = new QDockWidget(QStringLiteral("EXPLORER"), m_dockWorkspace);
+    m_explorerDock->setObjectName(QStringLiteral("explorerDock"));
+    m_explorerDock->setWidget(m_projectTree);
+    m_explorerDock->setTitleBarWidget(new DockTitleBarWidget(QStringLiteral("Project Explorer"), QIcon(QStringLiteral(":/icons/folder.svg")), m_explorerDock));
+    m_dockWorkspace->addDockWidget(Qt::LeftDockWidgetArea, m_explorerDock);
+
+    // B. Central Multi-Tab Editor Workspace
+    m_editorPane = new EditorPane(m_dockWorkspace);
     m_editorPane->setMinimumWidth(0);
+    m_dockWorkspace->setCentralWidget(m_editorPane);
 
-    connect(m_editorPane, &EditorPane::insertLatexSnippet, this, [this](const QString& snippet) {
-        if (!m_lastTexFilePath.isEmpty() && (m_editorPane->isImage() || m_editorPane->isPdf())) {
-            openFile(m_lastTexFilePath);
-        } else {
-            m_editorPane->showEditor();
-        }
-        m_editorPane->editor()->insertPlainText(snippet);
-        m_editorPane->editor()->setFocus();
-    });
-
-    // C. PDF Preview
-    m_pdfPreview = new PdfPreviewWidget(m_mainSplitter);
+    // C. PDF Preview Dock
+    m_pdfPreview = new PdfPreviewWidget(m_dockWorkspace);
     m_pdfPreview->setMinimumWidth(0);
 
-    // Allow complete collapsible dragging for any pane
-    m_mainSplitter->setCollapsible(0, true);
-    m_mainSplitter->setCollapsible(1, true);
-    m_mainSplitter->setCollapsible(2, true);
+    m_previewDock = new QDockWidget(QStringLiteral("PDF PREVIEW"), m_dockWorkspace);
+    m_previewDock->setObjectName(QStringLiteral("previewDock"));
+    m_previewDock->setWidget(m_pdfPreview);
+    m_previewDock->setTitleBarWidget(new DockTitleBarWidget(QStringLiteral("PDF Preview"), QIcon(QStringLiteral(":/icons/file-pdf.svg")), m_previewDock));
+    m_dockWorkspace->addDockWidget(Qt::RightDockWidgetArea, m_previewDock);
 
-    // Proportions: 220px Sidebar, 45% Editor, 55% PDF
-    m_mainSplitter->setStretchFactor(0, 0);
-    m_mainSplitter->setStretchFactor(1, 1);
-    m_mainSplitter->setStretchFactor(2, 1);
-    m_mainSplitter->setSizes({220, 600, 620});
+    // D. Diagnostics & Log Drawer Dock
+    m_diagnostics = new DiagnosticsDrawer(m_dockWorkspace);
+    m_diagnostics->setMinimumHeight(0);
 
-    m_verticalSplitter->addWidget(m_mainSplitter);
+    m_diagnosticsDock = new QDockWidget(QStringLiteral("PROBLEMS & LOG"), m_dockWorkspace);
+    m_diagnosticsDock->setObjectName(QStringLiteral("diagnosticsDock"));
+    m_diagnosticsDock->setWidget(m_diagnostics);
+    m_diagnosticsDock->setTitleBarWidget(new DockTitleBarWidget(QStringLiteral("Diagnostics & Compiler Log"), QIcon(QStringLiteral(":/icons/alert-circle.svg")), m_diagnosticsDock));
+    m_dockWorkspace->addDockWidget(Qt::BottomDockWidgetArea, m_diagnosticsDock);
 
-    // D. Diagnostics Drawer
-    m_diagnostics = new DiagnosticsDrawer(m_verticalSplitter);
-    m_verticalSplitter->addWidget(m_diagnostics);
+    rootLayout->addWidget(m_dockWorkspace, 1);
 
-    m_verticalSplitter->setStretchFactor(0, 1);
-    m_verticalSplitter->setStretchFactor(1, 0);
-
-    rootLayout->addWidget(m_verticalSplitter, 1);
-
-    // 4. Bottom Status Bar (VS Code style)
+    // 3. Bottom Status Bar (VS Code style)
     m_statusBar = new BottomStatusBar(rootWidget);
     rootLayout->addWidget(m_statusBar);
 
-    connect(m_statusBar, &BottomStatusBar::diagnosticsClicked, this, [this]() {
-        m_diagnostics->setCollapsed(!m_diagnostics->isCollapsed());
-    });
+    connect(m_statusBar, &BottomStatusBar::diagnosticsClicked, this, &MainWindow::toggleDiagnostics);
 
     connect(m_statusBar, &BottomStatusBar::syncClicked, this, [this]() {
-        onSyncForward(m_editorPane->editor()->currentLineNumber());
+        if (m_editorPane->editor()) {
+            onSyncForward(m_editorPane->editor()->currentLineNumber());
+        }
     });
 
     connect(m_statusBar, &BottomStatusBar::gotoLineClicked, this, [this]() {
+        int curLine = m_editorPane->editor() ? m_editorPane->editor()->currentLineNumber() : 1;
         bool ok = false;
         int line = QInputDialog::getInt(this, QStringLiteral("Go to Line"),
                                        QStringLiteral("Line number:"),
-                                       m_editorPane->editor()->currentLineNumber(),
+                                       curLine,
                                        1, 100000, 1, &ok);
-        if (ok) {
+        if (ok && m_editorPane->editor()) {
             m_editorPane->editor()->gotoLine(line);
         }
     });
 
-    connect(m_editorPane->editor(), &CodeEditor::cursorInfoChanged, m_statusBar, &BottomStatusBar::setCursorInfo);
+    // 4. Global Keyboard Shortcuts
+    auto* scExplorer = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_B), this);
+    connect(scExplorer, &QShortcut::activated, this, &MainWindow::toggleExplorer);
+
+    auto* scPreview = new QShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_P), this);
+    connect(scPreview, &QShortcut::activated, this, &MainWindow::togglePreview);
+
+    auto* scDiag = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_J), this);
+    connect(scDiag, &QShortcut::activated, this, &MainWindow::toggleDiagnostics);
+
+    auto* scCloseTab = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_W), this);
+    connect(scCloseTab, &QShortcut::activated, this, [this]() { m_editorPane->closeCurrentTab(); });
+
+    auto* scCloseAllTabs = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_W), this);
+    connect(scCloseAllTabs, &QShortcut::activated, this, [this]() { m_editorPane->closeAllTabs(); });
+
+    auto* scNextTab = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_Tab), this);
+    connect(scNextTab, &QShortcut::activated, this, [this]() { m_editorPane->nextTab(); });
+
+    auto* scPrevTab = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Tab), this);
+    connect(scPrevTab, &QShortcut::activated, this, [this]() { m_editorPane->prevTab(); });
+
+    auto* scSaveAll = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S), this);
+    connect(scSaveAll, &QShortcut::activated, this, &MainWindow::onSaveAll);
+
+    // Initial Layout Proportions
+    resetDockLayout();
 
     setCentralWidget(rootWidget);
 }
@@ -282,8 +336,18 @@ void MainWindow::openProjectDirectory(const QString& dirPath, const QString& pre
 
     m_projectDir = dirPath;
     m_projectTree->setRootPath(dirPath);
-    m_editorPane->editor()->setProjectPath(dirPath);
+    m_editorPane->setProjectRoot(dirPath);
     m_toolbar->setProjectName(QDir(dirPath).dirName());
+
+    // Check for .bib files to populate autocompleter
+    QDir dir(dirPath);
+    QStringList bibFiles = dir.entryList({QStringLiteral("*.bib")}, QDir::Files);
+    if (!bibFiles.isEmpty()) {
+        QFile bib(dir.filePath(bibFiles.first()));
+        if (bib.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            m_editorPane->updateCitationsFromBib(QString::fromUtf8(bib.readAll()));
+        }
+    }
 
     // Smartly discover primary root .tex file
     QString primaryTex;
@@ -294,127 +358,150 @@ void MainWindow::openProjectDirectory(const QString& dirPath, const QString& pre
         if (QFile::exists(mainTexPath)) {
             primaryTex = mainTexPath;
         } else {
-        QDir dir(dirPath);
-        QStringList texFiles = dir.entryList({QStringLiteral("*.tex")}, QDir::Files, QDir::Name);
-        for (const auto& tf : texFiles) {
-            QString full = dir.filePath(tf);
-            QFile f(full);
-            if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
-                QString head = QString::fromUtf8(f.read(2048));
-                if (head.contains(QStringLiteral(R"(\documentclass)"))) {
-                    primaryTex = full;
-                    break;
+            QStringList texFiles = dir.entryList({QStringLiteral("*.tex")}, QDir::Files, QDir::Name);
+            for (const auto& tf : texFiles) {
+                QString full = dir.filePath(tf);
+                QFile f(full);
+                if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+                    QString head = QString::fromUtf8(f.read(2048));
+                    if (head.contains(QStringLiteral(R"(\documentclass)"))) {
+                        primaryTex = full;
+                        break;
+                    }
                 }
             }
-        }
-        if (primaryTex.isEmpty() && !texFiles.isEmpty()) {
-            primaryTex = dir.filePath(texFiles.first());
+            if (primaryTex.isEmpty() && !texFiles.isEmpty()) {
+                primaryTex = dir.filePath(texFiles.first());
+            }
         }
     }
-}
 
     if (!primaryTex.isEmpty()) {
         openFile(primaryTex);
-    }
-
-    // Check for .bib files to populate autocompleter
-    QDir dir(dirPath);
-    QStringList bibFiles = dir.entryList({QStringLiteral("*.bib")}, QDir::Files);
-    if (!bibFiles.isEmpty()) {
-        QFile bib(dir.filePath(bibFiles.first()));
-        if (bib.open(QIODevice::ReadOnly | QIODevice::Text)) {
-            m_editorPane->editor()->completer()->updateCitationsFromBib(QString::fromUtf8(bib.readAll()));
-        }
     }
 }
 
 void MainWindow::openFile(const QString& filePath) {
     if (filePath.isEmpty() || !QFile::exists(filePath)) return;
 
-    saveCurrentFile();
-
     QFileInfo fi(filePath);
     QString ext = fi.suffix().toLower();
-
-    if (ext == QStringLiteral("pdf")) {
-        m_activeFilePath = filePath;
-        m_editorPane->openPdf(filePath, m_projectDir);
-        setWindowTitle(QStringLiteral("Syrax — %1 [PDF]").arg(fi.fileName()));
-        m_statusBar->setLanguageMode(QStringLiteral("PDF"));
-        m_statusBar->setCursorInfo(1, 1);
-        return;
+    if (ext == QStringLiteral("tex")) {
+        m_lastTexFilePath = filePath;
     }
 
-    if (ext == QStringLiteral("png") || ext == QStringLiteral("jpg") || ext == QStringLiteral("jpeg") ||
-        ext == QStringLiteral("webp") || ext == QStringLiteral("bmp") || ext == QStringLiteral("gif") ||
-        ext == QStringLiteral("svg") || ext == QStringLiteral("ico") || ext == QStringLiteral("tiff") ||
-        ext == QStringLiteral("tif")) {
-        m_activeFilePath = filePath;
-        m_editorPane->openImage(filePath, m_projectDir);
-        setWindowTitle(QStringLiteral("Syrax — %1 [Image]").arg(fi.fileName()));
-        m_statusBar->setLanguageMode(QStringLiteral("IMAGE"));
-        m_statusBar->setCursorInfo(1, 1);
-        return;
-    }
+    m_editorPane->openFile(filePath, m_projectDir);
+    m_activeFilePath = filePath;
+    onCurrentTabFileChanged(filePath);
 
-    QFile file(filePath);
-    if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        m_activeFilePath = filePath;
-        if (ext == QStringLiteral("tex")) {
-            m_lastTexFilePath = filePath;
-        }
-        QString content = QString::fromUtf8(file.readAll());
-
-        m_editorPane->openText(filePath, m_projectDir);
-        m_editorPane->editor()->blockSignals(true);
-        m_editorPane->editor()->setPlainText(content);
-        m_editorPane->editor()->document()->setModified(false);
-        m_editorPane->editor()->blockSignals(false);
-
-        m_editorPane->editor()->completer()->updateLabelsFromText(content);
-        setWindowTitle(QStringLiteral("Syrax — %1").arg(fi.fileName()));
-
-        // Trigger compilation
-        if (ext == QStringLiteral("tex")) {
-            onCompileRequested();
-        }
+    // Initial compilation trigger for .tex files
+    if (ext == QStringLiteral("tex")) {
+        onCompileRequested();
     }
 }
 
-void MainWindow::saveCurrentFile() {
-    if (m_activeFilePath.isEmpty()) return;
-    if (m_editorPane->isPdf() || m_editorPane->isImage()) return;
-    if (m_activeFilePath.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive)) return;
-    if (!m_editorPane->editor()->document()->isModified()) return;
+void MainWindow::onCurrentTabFileChanged(const QString& filePath) {
+    m_activeFilePath = filePath;
+    if (filePath.isEmpty()) {
+        setWindowTitle(QStringLiteral("Syrax"));
+        m_statusBar->setLanguageMode(QStringLiteral("READY"));
+        m_statusBar->setCursorInfo(1, 1);
+        return;
+    }
 
-    QFile file(m_activeFilePath);
-    if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        QTextStream out(&file);
-        out << m_editorPane->editor()->toPlainText();
-        m_editorPane->editor()->document()->setModified(false);
+    QFileInfo fi(filePath);
+    QString ext = fi.suffix().toLower();
+    if (ext == QStringLiteral("tex")) {
+        m_lastTexFilePath = filePath;
+        m_statusBar->setLanguageMode(QStringLiteral("LATEX"));
+        setWindowTitle(QStringLiteral("Syrax — %1").arg(fi.fileName()));
+    } else if (ext == QStringLiteral("bib")) {
+        m_statusBar->setLanguageMode(QStringLiteral("BIB"));
+        setWindowTitle(QStringLiteral("Syrax — %1 [BibTeX]").arg(fi.fileName()));
+    } else if (ext == QStringLiteral("pdf")) {
+        m_statusBar->setLanguageMode(QStringLiteral("PDF"));
+        setWindowTitle(QStringLiteral("Syrax — %1 [PDF]").arg(fi.fileName()));
+    } else if (m_editorPane->isImage()) {
+        m_statusBar->setLanguageMode(QStringLiteral("IMAGE"));
+        setWindowTitle(QStringLiteral("Syrax — %1 [Image]").arg(fi.fileName()));
+    } else {
+        m_statusBar->setLanguageMode(ext.toUpper());
+        setWindowTitle(QStringLiteral("Syrax — %1").arg(fi.fileName()));
+    }
+
+    if (m_editorPane->editor()) {
+        m_statusBar->setCursorInfo(m_editorPane->editor()->currentLineNumber(), m_editorPane->editor()->currentColumnNumber());
+    } else {
+        m_statusBar->setCursorInfo(1, 1);
+    }
+}
+
+void MainWindow::resetDockLayout() {
+    m_dockWorkspace->addDockWidget(Qt::LeftDockWidgetArea, m_explorerDock);
+    m_dockWorkspace->addDockWidget(Qt::RightDockWidgetArea, m_previewDock);
+    m_dockWorkspace->addDockWidget(Qt::BottomDockWidgetArea, m_diagnosticsDock);
+
+    m_explorerDock->setFloating(false);
+    m_previewDock->setFloating(false);
+    m_diagnosticsDock->setFloating(false);
+
+    m_explorerDock->show();
+    m_previewDock->show();
+    m_diagnosticsDock->show();
+
+    m_dockWorkspace->resizeDocks({m_explorerDock, m_previewDock}, {240, 640}, Qt::Horizontal);
+    m_dockWorkspace->resizeDocks({m_diagnosticsDock}, {160}, Qt::Vertical);
+}
+
+void MainWindow::toggleExplorer() {
+    m_explorerDock->setVisible(!m_explorerDock->isVisible());
+    if (m_explorerDock->isVisible()) m_explorerDock->raise();
+}
+
+void MainWindow::togglePreview() {
+    m_previewDock->setVisible(!m_previewDock->isVisible());
+    if (m_previewDock->isVisible()) m_previewDock->raise();
+}
+
+void MainWindow::toggleDiagnostics() {
+    m_diagnosticsDock->setVisible(!m_diagnosticsDock->isVisible());
+    if (m_diagnosticsDock->isVisible()) m_diagnosticsDock->raise();
+}
+
+void MainWindow::saveCurrentFile() {
+    m_editorPane->saveCurrentFile();
+}
+
+void MainWindow::onSaveAll() {
+    m_editorPane->saveAllFiles();
+    if (m_toolbar->autoCompileMode() == AutoCompileMode::OnSave) {
+        onCompileRequested();
     }
 }
 
 void MainWindow::onCompileRequested() {
-    if (m_activeFilePath.isEmpty()) return;
+    m_editorPane->saveCurrentFile();
 
     QString compileTarget = m_activeFilePath;
-    if (compileTarget.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive)) {
-        QString mainTex = m_projectDir + QStringLiteral("/main.tex");
-        if (QFile::exists(mainTex)) {
-            compileTarget = mainTex;
+    if (compileTarget.isEmpty() || compileTarget.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive) || m_editorPane->isImage()) {
+        if (!m_lastTexFilePath.isEmpty() && QFile::exists(m_lastTexFilePath)) {
+            compileTarget = m_lastTexFilePath;
         } else {
-            QDir dir(m_projectDir);
-            QStringList texFiles = dir.entryList({QStringLiteral("*.tex")}, QDir::Files, QDir::Name);
-            if (!texFiles.isEmpty()) {
-                compileTarget = dir.filePath(texFiles.first());
+            QString mainTex = m_projectDir + QStringLiteral("/main.tex");
+            if (QFile::exists(mainTex)) {
+                compileTarget = mainTex;
             } else {
-                return;
+                QDir dir(m_projectDir);
+                QStringList texFiles = dir.entryList({QStringLiteral("*.tex")}, QDir::Files, QDir::Name);
+                if (!texFiles.isEmpty()) {
+                    compileTarget = dir.filePath(texFiles.first());
+                } else {
+                    return;
+                }
             }
         }
     }
 
-    saveCurrentFile();
     m_compiler->compile(compileTarget, m_projectDir);
 }
 
@@ -426,7 +513,9 @@ void MainWindow::onSaveRequested() {
 }
 
 void MainWindow::onTextChanged() {
-    m_editorPane->editor()->completer()->updateLabelsFromText(m_editorPane->editor()->toPlainText());
+    if (m_editorPane->editor()) {
+        m_editorPane->editor()->completer()->updateLabelsFromText(m_editorPane->editor()->toPlainText());
+    }
 
     if (m_toolbar->autoCompileMode() == AutoCompileMode::WhileTyping) {
         m_typingDebounceTimer.start();
@@ -464,10 +553,6 @@ void MainWindow::onOpenTemplates() {
         }
     });
     dialog.exec();
-}
-
-void MainWindow::onSaveAll() {
-    saveCurrentFile();
 }
 
 void MainWindow::onNewFile() {
@@ -627,7 +712,10 @@ void MainWindow::onSyncBackward(int page, double x, double y) {
                 openFile(targetPath);
             }
         }
-        m_editorPane->editor()->gotoLine(srcLoc->line);
+        if (m_editorPane->editor()) {
+            m_editorPane->editor()->gotoLine(srcLoc->line);
+            m_editorPane->editor()->setFocus();
+        }
     }
 }
 
