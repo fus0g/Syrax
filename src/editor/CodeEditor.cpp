@@ -182,6 +182,15 @@ void CodeEditor::insertCompletion(const QString& completion) {
 }
 
 void CodeEditor::keyPressEvent(QKeyEvent* event) {
+    // Pass Ctrl+Tab / Ctrl+Shift+Tab / PageUp / PageDown to window for tab switching
+    if (event->modifiers() & Qt::ControlModifier) {
+        if (event->key() == Qt::Key_Tab || event->key() == Qt::Key_Backtab ||
+            event->key() == Qt::Key_PageDown || event->key() == Qt::Key_PageUp) {
+            event->ignore();
+            return;
+        }
+    }
+
     // 1. Compile Shortcut: Ctrl+Enter / Return
     if ((event->modifiers() & Qt::ControlModifier) && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
         emit compileRequested();

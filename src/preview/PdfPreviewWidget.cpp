@@ -78,6 +78,10 @@ void PdfPreviewWidget::setupUi() {
         if (m_overlay) m_overlay->copySelectedText();
     });
 
+    auto* scFind = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_F), this);
+    scFind->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(scFind, &QShortcut::activated, this, &PdfPreviewWidget::toggleSearch);
+
     // Debounce timer for smooth resizing
     m_resizeDebounceTimer.setSingleShot(true);
     m_resizeDebounceTimer.setInterval(40);

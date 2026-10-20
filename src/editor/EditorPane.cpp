@@ -566,8 +566,7 @@ void EditorPane::onTabBarContextMenuRequested(const QPoint& pos) {
     QMenu menu(this);
     menu.setObjectName(QStringLiteral("tabContextMenu"));
 
-    auto* actClose = menu.addAction(QStringLiteral("Close"));
-    actClose->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_W));
+    auto* actClose = menu.addAction(QStringLiteral("Close\tCtrl+W"));
     connect(actClose, &QAction::triggered, this, [this, tabIdx]() { closeTab(tabIdx); });
 
     auto* actCloseOthers = menu.addAction(QStringLiteral("Close Others"));
@@ -576,7 +575,7 @@ void EditorPane::onTabBarContextMenuRequested(const QPoint& pos) {
     auto* actCloseRight = menu.addAction(QStringLiteral("Close to the Right"));
     connect(actCloseRight, &QAction::triggered, this, [this, tabIdx]() { closeTabsToRight(tabIdx); });
 
-    auto* actCloseAll = menu.addAction(QStringLiteral("Close All"));
+    auto* actCloseAll = menu.addAction(QStringLiteral("Close All\tCtrl+Shift+W"));
     connect(actCloseAll, &QAction::triggered, this, &EditorPane::closeAllTabs);
 
     menu.addSeparator();

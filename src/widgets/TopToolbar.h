@@ -25,6 +25,7 @@ public:
     void setLastDuration(qint64 durationMs, bool success, int errorCount);
     void setMaximizedState(bool isMaximized);
     AutoCompileMode autoCompileMode() const { return m_autoMode; }
+    void attachActionsToWindow(QWidget* window);
 
 signals:
     // File Menu Actions
@@ -49,6 +50,9 @@ signals:
     void resetLayoutClicked();
     void closeTabClicked();
     void closeAllTabsClicked();
+    void gotoLineClicked();
+    void nextTabClicked();
+    void prevTabClicked();
 
     // Native window controls
     void minimizeClicked();

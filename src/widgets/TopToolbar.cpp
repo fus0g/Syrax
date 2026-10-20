@@ -86,7 +86,7 @@ void TopToolbar::setupUi() {
     connect(actTemplates, &QAction::triggered, this, &TopToolbar::templatesClicked);
 
     auto* actCompile = m_fileMenu->addAction(QIcon(QStringLiteral(":/icons/play.svg")), QStringLiteral("Recompile Document"));
-    actCompile->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Return));
+    actCompile->setShortcuts({QKeySequence(Qt::CTRL | Qt::Key_Return), QKeySequence(Qt::CTRL | Qt::Key_Enter)});
     connect(actCompile, &QAction::triggered, this, &TopToolbar::compileClicked);
 
     m_fileMenu->addSeparator();
@@ -126,6 +126,12 @@ void TopToolbar::setupUi() {
 
     m_viewMenu->addSeparator();
 
+    auto* actGotoLine = m_viewMenu->addAction(QStringLiteral("Go to Line..."));
+    actGotoLine->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_G));
+    connect(actGotoLine, &QAction::triggered, this, &TopToolbar::gotoLineClicked);
+
+    m_viewMenu->addSeparator();
+
     auto* actCloseTab = m_viewMenu->addAction(QStringLiteral("Close Active Tab"));
     actCloseTab->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_W));
     connect(actCloseTab, &QAction::triggered, this, &TopToolbar::closeTabClicked);
@@ -133,6 +139,14 @@ void TopToolbar::setupUi() {
     auto* actCloseAll = m_viewMenu->addAction(QStringLiteral("Close All Tabs"));
     actCloseAll->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_W));
     connect(actCloseAll, &QAction::triggered, this, &TopToolbar::closeAllTabsClicked);
+
+    auto* actNextTab = m_viewMenu->addAction(QStringLiteral("Next Tab"));
+    actNextTab->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Tab));
+    connect(actNextTab, &QAction::triggered, this, &TopToolbar::nextTabClicked);
+
+    auto* actPrevTab = m_viewMenu->addAction(QStringLiteral("Previous Tab"));
+    actPrevTab->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Tab));
+    connect(actPrevTab, &QAction::triggered, this, &TopToolbar::prevTabClicked);
 
     m_viewMenu->addSeparator();
 
@@ -319,4 +333,22 @@ void TopToolbar::cycleAutoCompileMode() {
         break;
     }
     emit autoCompileModeChanged(m_autoMode);
+}
+
+void TopToolbar::attachActionsToWindow(QWidget* window) {
+    if (!window) return;
+    if (m_fileMenu) {
+        for (auto* act : m_fileMenu->actions()) {
+            if (!act->isSeparator()) {
+                window->addAction(act);
+            }
+        }
+    }
+    if (m_viewMenu) {
+        for (auto* act : m_viewMenu->actions()) {
+            if (!act->isSeparator()) {
+                window->addAction(act);
+            }
+        }
+    }
 }

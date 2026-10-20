@@ -123,6 +123,11 @@ void MainWindow::setupUi() {
     connect(m_toolbar, &TopToolbar::resetLayoutClicked, this, &MainWindow::resetLayout);
     connect(m_toolbar, &TopToolbar::closeTabClicked, this, [this]() { m_editorPane->closeCurrentTab(); });
     connect(m_toolbar, &TopToolbar::closeAllTabsClicked, this, [this]() { m_editorPane->closeAllTabs(); });
+    connect(m_toolbar, &TopToolbar::nextTabClicked, this, [this]() { m_editorPane->nextTab(); });
+    connect(m_toolbar, &TopToolbar::prevTabClicked, this, [this]() { m_editorPane->prevTab(); });
+
+    // Attach all toolbar menu actions directly to MainWindow so their shortcuts trigger application-wide
+    m_toolbar->attachActionsToWindow(this);
 
     // Window Buttons
     connect(m_toolbar, &TopToolbar::minimizeClicked, this, &MainWindow::showMinimized);
@@ -243,7 +248,7 @@ void MainWindow::setupUi() {
         }
     });
 
-    connect(m_statusBar, &BottomStatusBar::gotoLineClicked, this, [this]() {
+    auto openGotoLineDialog = [this]() {
         int curLine = m_editorPane->editor() ? m_editorPane->editor()->currentLineNumber() : 1;
         bool ok = false;
         int line = QInputDialog::getInt(this, QStringLiteral("Go to Line"),
@@ -253,32 +258,34 @@ void MainWindow::setupUi() {
         if (ok && m_editorPane->editor()) {
             m_editorPane->editor()->gotoLine(line);
         }
-    });
+    };
+    connect(m_toolbar, &TopToolbar::gotoLineClicked, this, openGotoLineDialog);
+    connect(m_statusBar, &BottomStatusBar::gotoLineClicked, this, openGotoLineDialog);
 
-    // 4. Global Keyboard Shortcuts
-    auto* scExplorer = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_B), this);
-    connect(scExplorer, &QShortcut::activated, this, &MainWindow::toggleExplorer);
-
-    auto* scPreview = new QShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_P), this);
-    connect(scPreview, &QShortcut::activated, this, &MainWindow::togglePreview);
-
-    auto* scDiag = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_J), this);
-    connect(scDiag, &QShortcut::activated, this, &MainWindow::toggleDiagnostics);
-
-    auto* scCloseTab = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_W), this);
-    connect(scCloseTab, &QShortcut::activated, this, [this]() { m_editorPane->closeCurrentTab(); });
-
-    auto* scCloseAllTabs = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_W), this);
-    connect(scCloseAllTabs, &QShortcut::activated, this, [this]() { m_editorPane->closeAllTabs(); });
-
+    // 4. Application-wide Tab Switching & SyncTeX Shortcuts
     auto* scNextTab = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_Tab), this);
+    scNextTab->setContext(Qt::ApplicationShortcut);
     connect(scNextTab, &QShortcut::activated, this, [this]() { m_editorPane->nextTab(); });
 
     auto* scPrevTab = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Tab), this);
+    scPrevTab->setContext(Qt::ApplicationShortcut);
     connect(scPrevTab, &QShortcut::activated, this, [this]() { m_editorPane->prevTab(); });
 
-    auto* scSaveAll = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S), this);
-    connect(scSaveAll, &QShortcut::activated, this, &MainWindow::onSaveAll);
+    auto* scNextTabPg = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_PageDown), this);
+    scNextTabPg->setContext(Qt::ApplicationShortcut);
+    connect(scNextTabPg, &QShortcut::activated, this, [this]() { m_editorPane->nextTab(); });
+
+    auto* scPrevTabPg = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_PageUp), this);
+    scPrevTabPg->setContext(Qt::ApplicationShortcut);
+    connect(scPrevTabPg, &QShortcut::activated, this, [this]() { m_editorPane->prevTab(); });
+
+    auto* scSyncForward = new QShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_J), this);
+    scSyncForward->setContext(Qt::ApplicationShortcut);
+    connect(scSyncForward, &QShortcut::activated, this, [this]() {
+        if (m_editorPane->editor()) {
+            onSyncForward(m_editorPane->editor()->currentLineNumber());
+        }
+    });
 
     setCentralWidget(rootWidget);
 }
