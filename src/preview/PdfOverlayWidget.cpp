@@ -920,13 +920,13 @@ void PdfOverlayWidget::paintEvent(QPaintEvent* event) {
                           ptRect.height() * scaleY);
 
         bool isActive = (i == m_activeSearchIndex);
-        QColor matchColor = isActive ? QColor(255, 140, 0, 180) : QColor(255, 235, 59, 130);
+        QColor matchColor = isActive ? QColor(255, 199, 153, 210) : QColor(255, 199, 153, 110);
         painter.fillRect(screenRect, matchColor);
-        painter.setPen(QPen(isActive ? QColor(255, 255, 255) : QColor(220, 180, 0), isActive ? 2 : 1));
+        painter.setPen(QPen(isActive ? QColor(255, 255, 255) : QColor(255, 199, 153), isActive ? 2 : 1));
         painter.drawRect(screenRect);
     }
 
-    // 3. Draw Active Text Selection (Pixel-Perfect High-Contrast Blue Highlight)
+    // 3. Draw Active Text Selection (Theme Peach Accent Highlight)
     for (auto it = m_selectionBoundsMap.begin(); it != m_selectionBoundsMap.end(); ++it) {
         int page = it.key();
         const auto& bounds = it.value();
@@ -937,8 +937,8 @@ void PdfOverlayWidget::paintEvent(QPaintEvent* event) {
         double scaleX = pageRect.width() / ptSize.width();
         double scaleY = pageRect.height() / ptSize.height();
 
-        painter.setBrush(QColor(40, 130, 245, 95));
-        painter.setPen(QPen(QColor(40, 130, 245, 180), 1));
+        painter.setBrush(QColor(255, 199, 153, 90));
+        painter.setPen(QPen(QColor(255, 199, 153, 180), 1));
 
         for (const auto& poly : bounds) {
             QRectF r = poly.boundingRect();
@@ -946,7 +946,7 @@ void PdfOverlayWidget::paintEvent(QPaintEvent* event) {
                               pageRect.top() + r.y() * scaleY,
                               r.width() * scaleX,
                               r.height() * scaleY);
-            painter.fillRect(screenRect, QColor(40, 130, 245, 95));
+            painter.fillRect(screenRect, QColor(255, 199, 153, 90));
             painter.drawRect(screenRect);
         }
     }

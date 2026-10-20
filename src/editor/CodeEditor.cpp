@@ -104,7 +104,7 @@ void CodeEditor::highlightCurrentLine() {
 
     if (!isReadOnly()) {
         QTextEdit::ExtraSelection selection;
-        QColor lineColor = QColor(QStringLiteral("#181926"));
+        QColor lineColor = QColor(QStringLiteral("#161619"));
         selection.format.setBackground(lineColor);
         selection.format.setProperty(QTextFormat::FullWidthSelection, true);
         selection.cursor = textCursor();
@@ -120,7 +120,7 @@ void CodeEditor::highlightCurrentLine() {
 
 void CodeEditor::lineNumberAreaPaintEvent(QPaintEvent* event) {
     QPainter painter(m_lineNumberArea);
-    painter.fillRect(event->rect(), QColor(QStringLiteral("#0f1017")));
+    painter.fillRect(event->rect(), QColor(QStringLiteral("#0c0c0e")));
 
     QTextBlock block = firstVisibleBlock();
     int blockNumber = block.blockNumber();
@@ -137,7 +137,7 @@ void CodeEditor::lineNumberAreaPaintEvent(QPaintEvent* event) {
                 boldF.setBold(true);
                 painter.setFont(boldF);
             } else {
-                painter.setPen(QColor(QStringLiteral("#5A6478")));
+                painter.setPen(QColor(QStringLiteral("#52525B")));
                 QFont normF = painter.font();
                 normF.setBold(false);
                 painter.setFont(normF);

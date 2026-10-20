@@ -7,36 +7,36 @@ SyraxHighlighter::SyraxHighlighter(QTextDocument* parent)
 }
 
 void SyraxHighlighter::setupRules() {
-    // 1. LaTeX Commands (\documentclass, \usepackage, \begin, \end, \frac, \sqrt, etc.): Vibrant Violet #C792EA
-    m_commandFormat.setForeground(QColor(QStringLiteral("#C792EA")));
+    // 1. LaTeX Commands (\documentclass, \usepackage, \begin, \end, \frac, \sqrt, etc.): Main Theme Color #FFC799
+    m_commandFormat.setForeground(QColor(QStringLiteral("#FFC799")));
     m_commandFormat.setFontWeight(QFont::Normal);
 
-    // 2. Headings & Titles (\section, \subsection, \title, etc.): Golden Peach #FFC799 Bold
+    // 2. Headings & Titles (\section, \subsection, \title, etc.): Main Theme Color #FFC799 Bold
     m_headingFormat.setForeground(QColor(QStringLiteral("#FFC799")));
     m_headingFormat.setFontWeight(QFont::Bold);
 
-    // 3. Environment names & Package classes ({article}, {equation}, {amsmath}): Sunset Orange #FF9E64
-    m_atomFormat.setForeground(QColor(QStringLiteral("#FF9E64")));
+    // 3. Environment names & Package classes ({article}, {equation}, {amsmath}): Soft Peach #FFE0C2
+    m_atomFormat.setForeground(QColor(QStringLiteral("#FFE0C2")));
     m_atomFormat.setFontWeight(QFont::Normal);
 
-    // 4. Citations & References (\cite{...}, \ref{...}, \label{...}): Electric Mint #70E1CA
-    m_citationFormat.setForeground(QColor(QStringLiteral("#70E1CA")));
+    // 4. Citations & References (\cite{...}, \ref{...}, \label{...}): Warm Amber Tint #FFD2AB
+    m_citationFormat.setForeground(QColor(QStringLiteral("#FFD2AB")));
     m_citationFormat.setFontWeight(QFont::Normal);
 
-    // 5. Math Mode ($...$, $$...$$, \[...\]): Neon Sky Sapphire #64D2FF
-    m_mathFormat.setForeground(QColor(QStringLiteral("#64D2FF")));
+    // 5. Math Mode ($...$, $$...$$, \[...\]): Pure Crisp White #F4F4F5
+    m_mathFormat.setForeground(QColor(QStringLiteral("#F4F4F5")));
 
-    // 6. Numbers & Dimensions (12pt, 0.8\linewidth, 42): Golden Amber #FFD166
-    m_numberFormat.setForeground(QColor(QStringLiteral("#FFD166")));
+    // 6. Numbers & Dimensions (12pt, 0.8\linewidth, 42): Light Zinc #E4E4E7
+    m_numberFormat.setForeground(QColor(QStringLiteral("#E4E4E7")));
 
-    // 7. Brackets & Delimiters ({, }, [, ], (, )): Silver Slate #A0AEC0
-    m_bracketFormat.setForeground(QColor(QStringLiteral("#A0AEC0")));
+    // 7. Brackets & Delimiters ({, }, [, ], (, )): Medium Zinc #71717A
+    m_bracketFormat.setForeground(QColor(QStringLiteral("#71717A")));
 
-    // 8. Operators (=, +, -, *, /, ^, _, &): Coral Rose #FF7B92
-    m_operatorFormat.setForeground(QColor(QStringLiteral("#FF7B92")));
+    // 8. Operators (=, +, -, *, /, ^, _, &): Muted Silver #A1A1AA
+    m_operatorFormat.setForeground(QColor(QStringLiteral("#A1A1AA")));
 
-    // 9. Comments (% ...): Clean Slate Gray #637085 (italic)
-    m_commentFormat.setForeground(QColor(QStringLiteral("#637085")));
+    // 9. Comments (% ...): Graphite Gray #52525B (italic)
+    m_commentFormat.setForeground(QColor(QStringLiteral("#52525B")));
     m_commentFormat.setFontItalic(true);
 
     // Build Rules

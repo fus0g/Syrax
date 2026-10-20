@@ -267,10 +267,10 @@ void PdfPreviewWidget::setupUi() {
     };
 
     addColorDot(QColor(255, 199, 153), QStringLiteral("Peach (Theme Accent)"));
-    addColorDot(QColor(255, 235, 59), QStringLiteral("Yellow"));
-    addColorDot(QColor(0, 230, 118), QStringLiteral("Mint Green"));
-    addColorDot(QColor(0, 176, 255), QStringLiteral("Cyan"));
-    addColorDot(QColor(224, 64, 251), QStringLiteral("Lavender"));
+    addColorDot(QColor(255, 224, 194), QStringLiteral("Light Peach"));
+    addColorDot(QColor(232, 158, 94), QStringLiteral("Warm Amber"));
+    addColorDot(QColor(244, 244, 245), QStringLiteral("Ivory White"));
+    addColorDot(QColor(161, 161, 170), QStringLiteral("Muted Silver"));
 
     // Separator
     auto* sep4 = new QFrame(m_floatingBar);
