@@ -104,7 +104,7 @@ void CodeEditor::highlightCurrentLine() {
 
     if (!isReadOnly()) {
         QTextEdit::ExtraSelection selection;
-        QColor lineColor = QColor(QStringLiteral("#18181c"));
+        QColor lineColor = QColor(QStringLiteral("#181926"));
         selection.format.setBackground(lineColor);
         selection.format.setProperty(QTextFormat::FullWidthSelection, true);
         selection.cursor = textCursor();
@@ -120,7 +120,7 @@ void CodeEditor::highlightCurrentLine() {
 
 void CodeEditor::lineNumberAreaPaintEvent(QPaintEvent* event) {
     QPainter painter(m_lineNumberArea);
-    painter.fillRect(event->rect(), QColor(QStringLiteral("#0e0e12")));
+    painter.fillRect(event->rect(), QColor(QStringLiteral("#0f1017")));
 
     QTextBlock block = firstVisibleBlock();
     int blockNumber = block.blockNumber();
@@ -133,8 +133,14 @@ void CodeEditor::lineNumberAreaPaintEvent(QPaintEvent* event) {
             QString number = QString::number(blockNumber + 1);
             if (blockNumber == currentLine) {
                 painter.setPen(QColor(QStringLiteral("#FFC799")));
+                QFont boldF = painter.font();
+                boldF.setBold(true);
+                painter.setFont(boldF);
             } else {
-                painter.setPen(QColor(QStringLiteral("#6E7681")));
+                painter.setPen(QColor(QStringLiteral("#5A6478")));
+                QFont normF = painter.font();
+                normF.setBold(false);
+                painter.setFont(normF);
             }
             // Right-aligned with 14px padding to text area, matching VS Code gutter spacing
             painter.drawText(0, top, m_lineNumberArea->width() - 14, fontMetrics().height(),

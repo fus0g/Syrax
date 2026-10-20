@@ -19,7 +19,8 @@ void BottomStatusBar::setupUi() {
 
     // 1. Left: Diagnostics drawer indicator button
     m_btnDiagnostics = new QPushButton(QStringLiteral("⨂ 0  ⚠ 0"), this);
-    m_btnDiagnostics->setObjectName(QStringLiteral("statusBtn"));
+    m_btnDiagnostics->setObjectName(QStringLiteral("statusDiagBtn"));
+    m_btnDiagnostics->setProperty("hasErrors", false);
     m_btnDiagnostics->setToolTip(QStringLiteral("Toggle Diagnostics & Output Panel"));
     connect(m_btnDiagnostics, &QPushButton::clicked, this, &BottomStatusBar::diagnosticsClicked);
     mainLayout->addWidget(m_btnDiagnostics);
@@ -98,6 +99,9 @@ void BottomStatusBar::setCompileStatus(qint64 durationMs, bool success, int erro
 
     // Update diagnostics badge
     m_btnDiagnostics->setText(QStringLiteral("⨂ %1").arg(errorCount));
+    m_btnDiagnostics->setProperty("hasErrors", errorCount > 0);
+    m_btnDiagnostics->style()->unpolish(m_btnDiagnostics);
+    m_btnDiagnostics->style()->polish(m_btnDiagnostics);
     m_btnDiagnostics->setToolTip(QStringLiteral("%1 %2 found in build log").arg(errorCount).arg(errorCount == 1 ? "Error" : "Errors"));
 }
 

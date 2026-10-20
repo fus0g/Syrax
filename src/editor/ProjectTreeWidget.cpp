@@ -21,17 +21,29 @@ public:
         if (fsModel && fsModel->isDir(index)) {
             static QIcon folderIcon(QStringLiteral(":/icons/folder.svg"));
             option->icon = folderIcon;
+            if (!(option->state & QStyle::State_Selected)) {
+                option->palette.setColor(QPalette::Text, QColor(QStringLiteral("#E6EDF3")));
+            }
         } else {
             QString lower = text.toLower();
             if (lower.endsWith(QStringLiteral(".tex")) || lower.endsWith(QStringLiteral(".sty")) || lower.endsWith(QStringLiteral(".cls"))) {
                 static QIcon texIcon(QStringLiteral(":/icons/file-tex.svg"));
                 option->icon = texIcon;
+                if (!(option->state & QStyle::State_Selected)) {
+                    option->palette.setColor(QPalette::Text, QColor(QStringLiteral("#FFD9B3")));
+                }
             } else if (lower.endsWith(QStringLiteral(".bib"))) {
                 static QIcon bibIcon(QStringLiteral(":/icons/file-bib.svg"));
                 option->icon = bibIcon;
+                if (!(option->state & QStyle::State_Selected)) {
+                    option->palette.setColor(QPalette::Text, QColor(QStringLiteral("#70E1CA")));
+                }
             } else if (lower.endsWith(QStringLiteral(".pdf"))) {
                 static QIcon pdfIcon(QStringLiteral(":/icons/file-pdf.svg"));
                 option->icon = pdfIcon;
+                if (!(option->state & QStyle::State_Selected)) {
+                    option->palette.setColor(QPalette::Text, QColor(QStringLiteral("#FF7B92")));
+                }
             } else if (lower.endsWith(QStringLiteral(".png")) || lower.endsWith(QStringLiteral(".jpg")) || 
                        lower.endsWith(QStringLiteral(".jpeg")) || lower.endsWith(QStringLiteral(".svg")) ||
                        lower.endsWith(QStringLiteral(".webp")) || lower.endsWith(QStringLiteral(".bmp")) ||
@@ -39,6 +51,16 @@ public:
                        lower.endsWith(QStringLiteral(".tiff")) || lower.endsWith(QStringLiteral(".tif"))) {
                 static QIcon imgIcon(QStringLiteral(":/icons/file-image.svg"));
                 option->icon = imgIcon;
+                if (!(option->state & QStyle::State_Selected)) {
+                    option->palette.setColor(QPalette::Text, QColor(QStringLiteral("#64D2FF")));
+                }
+            } else if (lower.endsWith(QStringLiteral(".aux")) || lower.endsWith(QStringLiteral(".log")) ||
+                       lower.endsWith(QStringLiteral(".out")) || lower.endsWith(QStringLiteral(".toc")) ||
+                       lower.endsWith(QStringLiteral(".fls")) || lower.endsWith(QStringLiteral(".fdb_latexmk")) ||
+                       lower.endsWith(QStringLiteral(".synctex.gz"))) {
+                if (!(option->state & QStyle::State_Selected)) {
+                    option->palette.setColor(QPalette::Text, QColor(QStringLiteral("#5D6677")));
+                }
             }
         }
     }

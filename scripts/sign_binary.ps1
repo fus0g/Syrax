@@ -7,9 +7,20 @@ if (-not (Test-Path $FilePath)) {
     exit 0
 }
 
-$cert = Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert -ErrorAction SilentlyContinue | 
+$cert = Get-ChildItem Cert:\CurrentUser\TrustedPublisher -CodeSigningCert -ErrorAction SilentlyContinue | 
     Where-Object { $_.Subject -match 'SyraxLocalDev' } | 
     Select-Object -First 1
+
+if ($cert) {
+    $myCert = Get-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
+    if ($myCert) { $cert = $myCert }
+}
+
+if (-not $cert) {
+    $cert = Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert -ErrorAction SilentlyContinue | 
+        Where-Object { $_.Subject -match 'SyraxLocalDev' } | 
+        Select-Object -First 1
+}
 
 if (-not $cert) {
     Write-Host "Creating local code signing certificate (SyraxLocalDev)..."
