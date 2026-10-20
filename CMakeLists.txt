@@ -36,6 +36,8 @@ set(SOURCES
     src/editor/ProjectTreeWidget.cpp
     src/editor/EditorPane.h
     src/editor/EditorPane.cpp
+    src/editor/ImageViewerWidget.h
+    src/editor/ImageViewerWidget.cpp
     src/preview/PdfAnnotation.h
     src/preview/PdfOverlayWidget.h
     src/preview/PdfOverlayWidget.cpp

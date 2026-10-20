@@ -30,14 +30,41 @@ PdfOverlayWidget::PdfOverlayWidget(QPdfView* pdfView, QPdfDocument* document, QW
 
     if (m_pdfView->verticalScrollBar()) {
         connect(m_pdfView->verticalScrollBar(), &QScrollBar::valueChanged, this, [this]() {
+            if (m_isSelectingText) {
+                updateMultiPageSelection(m_lastMousePos);
+            }
             update();
         });
     }
     if (m_pdfView->horizontalScrollBar()) {
         connect(m_pdfView->horizontalScrollBar(), &QScrollBar::valueChanged, this, [this]() {
+            if (m_isSelectingText) {
+                updateMultiPageSelection(m_lastMousePos);
+            }
             update();
         });
     }
+
+    m_autoScrollTimer = new QTimer(this);
+    m_autoScrollTimer->setInterval(30);
+    connect(m_autoScrollTimer, &QTimer::timeout, this, [this]() {
+        if (!m_isSelectingText || !m_pdfView || !m_pdfView->verticalScrollBar()) return;
+
+        int topThreshold = 40;
+        int bottomThreshold = height() - 40;
+        int curY = static_cast<int>(m_lastMousePos.y());
+        int vVal = m_pdfView->verticalScrollBar()->value();
+
+        if (curY < topThreshold) {
+            int speed = qBound(4, (topThreshold - curY) / 2, 40);
+            m_pdfView->verticalScrollBar()->setValue(vVal - speed);
+        } else if (curY > bottomThreshold) {
+            int speed = qBound(4, (curY - bottomThreshold) / 2, 40);
+            m_pdfView->verticalScrollBar()->setValue(vVal + speed);
+        } else {
+            m_autoScrollTimer->stop();
+        }
+    });
 }
 
 bool PdfOverlayWidget::eventFilter(QObject* watched, QEvent* event) {
@@ -116,28 +143,36 @@ void PdfOverlayWidget::copySelectedText() {
 
 void PdfOverlayWidget::clearSelection() {
     m_isSelectingText = false;
-    m_selectionPage = -1;
+    m_startPage = -1;
+    m_endPage = -1;
     m_selectedText.clear();
-    m_selectionBounds.clear();
+    m_selectionBoundsMap.clear();
+    if (m_autoScrollTimer) {
+        m_autoScrollTimer->stop();
+    }
     update();
 }
 
 void PdfOverlayWidget::convertSelectionToHighlight() {
-    if (m_selectedText.isEmpty() || m_selectionBounds.isEmpty() || m_selectionPage < 0) return;
-    QSizeF ptSize = m_document->pagePointSize(m_selectionPage);
-    if (ptSize.isEmpty()) return;
+    if (m_selectionBoundsMap.isEmpty() || !m_document) return;
 
-    for (const auto& poly : m_selectionBounds) {
-        QRectF r = poly.boundingRect();
-        PdfAnnotation ann;
-        ann.id = QUuid::createUuid().toString();
-        ann.page = m_selectionPage;
-        ann.type = AnnotationType::Highlight;
-        ann.color = m_activeColor;
-        ann.normRect = QRectF(r.x() / ptSize.width(), r.y() / ptSize.height(),
-                              r.width() / ptSize.width(), r.height() / ptSize.height());
-        ann.timestamp = QDateTime::currentDateTime();
-        m_annotations.append(ann);
+    for (auto it = m_selectionBoundsMap.begin(); it != m_selectionBoundsMap.end(); ++it) {
+        int page = it.key();
+        QSizeF ptSize = m_document->pagePointSize(page);
+        if (ptSize.isEmpty()) continue;
+
+        for (const auto& poly : it.value()) {
+            QRectF r = poly.boundingRect();
+            PdfAnnotation ann;
+            ann.id = QUuid::createUuid().toString();
+            ann.page = page;
+            ann.type = AnnotationType::Highlight;
+            ann.color = m_activeColor;
+            ann.normRect = QRectF(r.x() / ptSize.width(), r.y() / ptSize.height(),
+                                  r.width() / ptSize.width(), r.height() / ptSize.height());
+            ann.timestamp = QDateTime::currentDateTime();
+            m_annotations.append(ann);
+        }
     }
     clearSelection();
     update();
@@ -145,22 +180,26 @@ void PdfOverlayWidget::convertSelectionToHighlight() {
 }
 
 void PdfOverlayWidget::convertSelectionToUnderline() {
-    if (m_selectedText.isEmpty() || m_selectionBounds.isEmpty() || m_selectionPage < 0) return;
-    QSizeF ptSize = m_document->pagePointSize(m_selectionPage);
-    if (ptSize.isEmpty()) return;
+    if (m_selectionBoundsMap.isEmpty() || !m_document) return;
 
-    for (const auto& poly : m_selectionBounds) {
-        QRectF r = poly.boundingRect();
-        PdfAnnotation ann;
-        ann.id = QUuid::createUuid().toString();
-        ann.page = m_selectionPage;
-        ann.type = AnnotationType::Underline;
-        ann.color = m_activeColor;
-        ann.strokeWidth = m_penWidth;
-        ann.normRect = QRectF(r.x() / ptSize.width(), (r.y() + r.height()) / ptSize.height(),
-                              r.width() / ptSize.width(), 0.003);
-        ann.timestamp = QDateTime::currentDateTime();
-        m_annotations.append(ann);
+    for (auto it = m_selectionBoundsMap.begin(); it != m_selectionBoundsMap.end(); ++it) {
+        int page = it.key();
+        QSizeF ptSize = m_document->pagePointSize(page);
+        if (ptSize.isEmpty()) continue;
+
+        for (const auto& poly : it.value()) {
+            QRectF r = poly.boundingRect();
+            PdfAnnotation ann;
+            ann.id = QUuid::createUuid().toString();
+            ann.page = page;
+            ann.type = AnnotationType::Underline;
+            ann.color = m_activeColor;
+            ann.strokeWidth = m_penWidth;
+            ann.normRect = QRectF(r.x() / ptSize.width(), (r.y() + r.height()) / ptSize.height(),
+                                  r.width() / ptSize.width(), 0.003);
+            ann.timestamp = QDateTime::currentDateTime();
+            m_annotations.append(ann);
+        }
     }
     clearSelection();
     update();
@@ -308,27 +347,149 @@ QPointF PdfOverlayWidget::snapToNearestText(int pageIndex, const QPointF& pagePt
     return pagePt;
 }
 
-void PdfOverlayWidget::updateSelection(const QPointF& screenPress, const QPointF& screenCurrent) {
-    if (!m_document || m_selectionPage < 0 || m_selectionPage >= m_document->pageCount()) {
+int PdfOverlayWidget::findClosestPage(const QPointF& pos) const {
+    if (!m_document || m_document->status() != QPdfDocument::Status::Ready) return -1;
+    int count = m_document->pageCount();
+    if (count == 0) return -1;
+
+    int direct = pageAtPos(pos);
+    if (direct >= 0) return direct;
+
+    QRectF r0 = getPageRect(0);
+    if (!r0.isEmpty() && pos.y() < r0.top()) return 0;
+
+    QRectF rLast = getPageRect(count - 1);
+    if (!rLast.isEmpty() && pos.y() > rLast.bottom()) return count - 1;
+
+    double minDist = 1e9;
+    int bestPage = 0;
+    for (int i = 0; i < count; ++i) {
+        QRectF pr = getPageRect(i);
+        if (pr.isEmpty()) continue;
+        double dist = 0.0;
+        if (pos.y() < pr.top()) {
+            dist = pr.top() - pos.y();
+        } else if (pos.y() > pr.bottom()) {
+            dist = pos.y() - pr.bottom();
+        } else {
+            return i;
+        }
+        if (dist < minDist) {
+            minDist = dist;
+            bestPage = i;
+        }
+    }
+    return bestPage;
+}
+
+void PdfOverlayWidget::updateMultiPageSelection(const QPointF& screenCurrent) {
+    if (!m_document || m_startPage < 0 || m_startPage >= m_document->pageCount()) {
         return;
     }
 
-    QPointF ptStart = toPagePoints(m_selectionPage, screenPress);
-    QPointF ptEnd = toPagePoints(m_selectionPage, screenCurrent);
-
-    auto sel = m_document->getSelection(m_selectionPage, ptStart, ptEnd);
-    if (!sel.isValid() || sel.text().isEmpty()) {
-        QPointF snapStart = snapToNearestText(m_selectionPage, ptStart);
-        QPointF snapEnd = snapToNearestText(m_selectionPage, ptEnd);
-        sel = m_document->getSelection(m_selectionPage, snapStart, snapEnd);
+    int curPage = findClosestPage(screenCurrent);
+    if (curPage < 0 || curPage >= m_document->pageCount()) {
+        return;
     }
 
-    if (sel.isValid() && !sel.text().isEmpty()) {
-        m_selectedText = sel.text();
-        m_selectionBounds = sel.bounds();
+    QSizeF curPtSize = m_document->pagePointSize(curPage);
+    if (curPtSize.isEmpty()) return;
+
+    QPointF curPt = toPagePoints(curPage, screenCurrent);
+    curPt.setX(qBound(0.0, curPt.x(), curPtSize.width()));
+    curPt.setY(qBound(0.0, curPt.y(), curPtSize.height()));
+
+    m_endPage = curPage;
+    m_endPagePt = curPt;
+
+    m_selectionBoundsMap.clear();
+    m_selectedText.clear();
+
+    if (m_startPage == m_endPage) {
+        bool forward = (m_startPagePt.y() < m_endPagePt.y() - 2.0) ||
+                       (qAbs(m_startPagePt.y() - m_endPagePt.y()) <= 2.0 && m_startPagePt.x() <= m_endPagePt.x());
+        QPointF p1 = forward ? m_startPagePt : m_endPagePt;
+        QPointF p2 = forward ? m_endPagePt : m_startPagePt;
+
+        auto sel = m_document->getSelection(m_startPage, p1, p2);
+        if (!sel.isValid() || sel.text().isEmpty()) {
+            QPointF s1 = snapToNearestText(m_startPage, p1);
+            QPointF s2 = snapToNearestText(m_startPage, p2);
+            sel = m_document->getSelection(m_startPage, s1, s2);
+        }
+
+        if (sel.isValid() && !sel.text().isEmpty()) {
+            m_selectedText = sel.text();
+            m_selectionBoundsMap[m_startPage] = sel.bounds();
+        }
+    } else if (m_startPage < m_endPage) {
+        // Forward multi-page selection
+        QStringList textParts;
+        QSizeF startPtSize = m_document->pagePointSize(m_startPage);
+
+        auto selStart = m_document->getSelection(m_startPage, m_startPagePt, QPointF(startPtSize.width(), startPtSize.height()));
+        if (!selStart.isValid() || selStart.text().isEmpty()) {
+            QPointF s1 = snapToNearestText(m_startPage, m_startPagePt);
+            selStart = m_document->getSelection(m_startPage, s1, QPointF(startPtSize.width(), startPtSize.height()));
+        }
+        if (selStart.isValid() && !selStart.text().isEmpty()) {
+            m_selectionBoundsMap[m_startPage] = selStart.bounds();
+            textParts.append(selStart.text());
+        }
+
+        for (int p = m_startPage + 1; p < m_endPage; ++p) {
+            auto selMid = m_document->getAllText(p);
+            if (selMid.isValid() && !selMid.text().isEmpty()) {
+                m_selectionBoundsMap[p] = selMid.bounds();
+                textParts.append(selMid.text());
+            }
+        }
+
+        auto selEnd = m_document->getSelection(m_endPage, QPointF(0, 0), m_endPagePt);
+        if (!selEnd.isValid() || selEnd.text().isEmpty()) {
+            QPointF s2 = snapToNearestText(m_endPage, m_endPagePt);
+            selEnd = m_document->getSelection(m_endPage, QPointF(0, 0), s2);
+        }
+        if (selEnd.isValid() && !selEnd.text().isEmpty()) {
+            m_selectionBoundsMap[m_endPage] = selEnd.bounds();
+            textParts.append(selEnd.text());
+        }
+
+        m_selectedText = textParts.join(QStringLiteral("\n\n"));
     } else {
-        m_selectedText.clear();
-        m_selectionBounds.clear();
+        // Backward multi-page selection
+        QStringList textParts;
+        QSizeF endPtSize = m_document->pagePointSize(m_endPage);
+
+        auto selEnd = m_document->getSelection(m_endPage, m_endPagePt, QPointF(endPtSize.width(), endPtSize.height()));
+        if (!selEnd.isValid() || selEnd.text().isEmpty()) {
+            QPointF s1 = snapToNearestText(m_endPage, m_endPagePt);
+            selEnd = m_document->getSelection(m_endPage, s1, QPointF(endPtSize.width(), endPtSize.height()));
+        }
+        if (selEnd.isValid() && !selEnd.text().isEmpty()) {
+            m_selectionBoundsMap[m_endPage] = selEnd.bounds();
+            textParts.append(selEnd.text());
+        }
+
+        for (int p = m_endPage + 1; p < m_startPage; ++p) {
+            auto selMid = m_document->getAllText(p);
+            if (selMid.isValid() && !selMid.text().isEmpty()) {
+                m_selectionBoundsMap[p] = selMid.bounds();
+                textParts.append(selMid.text());
+            }
+        }
+
+        auto selStart = m_document->getSelection(m_startPage, QPointF(0, 0), m_startPagePt);
+        if (!selStart.isValid() || selStart.text().isEmpty()) {
+            QPointF s2 = snapToNearestText(m_startPage, m_startPagePt);
+            selStart = m_document->getSelection(m_startPage, QPointF(0, 0), s2);
+        }
+        if (selStart.isValid() && !selStart.text().isEmpty()) {
+            m_selectionBoundsMap[m_startPage] = selStart.bounds();
+            textParts.append(selStart.text());
+        }
+
+        m_selectedText = textParts.join(QStringLiteral("\n\n"));
     }
 }
 
@@ -422,11 +583,13 @@ void PdfOverlayWidget::mousePressEvent(QMouseEvent* event) {
             // Pointer or TextSelect Tool -> Interactive Text Selection
             if (m_currentTool == PdfTool::Pointer || m_currentTool == PdfTool::TextSelect) {
                 m_isSelectingText = true;
-                m_selectionPage = page;
-                m_pressPos = event->position();
-                m_currentPos = event->position();
+                m_startPage = page;
+                m_startPagePt = toPagePoints(page, event->position());
+                m_endPage = page;
+                m_endPagePt = m_startPagePt;
+                m_lastMousePos = event->position();
                 m_selectedText.clear();
-                m_selectionBounds.clear();
+                m_selectionBoundsMap.clear();
                 update();
                 return;
             }
@@ -440,9 +603,18 @@ void PdfOverlayWidget::mousePressEvent(QMouseEvent* event) {
 
 void PdfOverlayWidget::mouseMoveEvent(QMouseEvent* event) {
     // 1. Text Selection in progress
-    if (m_isSelectingText && m_selectionPage >= 0) {
-        m_currentPos = event->position();
-        updateSelection(m_pressPos, m_currentPos);
+    if (m_isSelectingText && m_startPage >= 0) {
+        m_lastMousePos = event->position();
+        updateMultiPageSelection(m_lastMousePos);
+
+        int topThreshold = 40;
+        int bottomThreshold = height() - 40;
+        if (m_lastMousePos.y() < topThreshold || m_lastMousePos.y() > bottomThreshold) {
+            if (m_autoScrollTimer && !m_autoScrollTimer->isActive()) {
+                m_autoScrollTimer->start();
+            }
+        }
+
         update();
         return;
     }
@@ -481,10 +653,13 @@ void PdfOverlayWidget::mouseMoveEvent(QMouseEvent* event) {
 
 void PdfOverlayWidget::mouseReleaseEvent(QMouseEvent* event) {
     // 1. Complete Text Selection
-    if (m_isSelectingText && m_selectionPage >= 0) {
+    if (m_isSelectingText && m_startPage >= 0) {
         m_isSelectingText = false;
-        m_currentPos = event->position();
-        updateSelection(m_pressPos, m_currentPos);
+        if (m_autoScrollTimer) {
+            m_autoScrollTimer->stop();
+        }
+        m_lastMousePos = event->position();
+        updateMultiPageSelection(m_lastMousePos);
 
         if (!m_selectedText.isEmpty()) {
             QGuiApplication::clipboard()->setText(m_selectedText);
@@ -596,9 +771,13 @@ void PdfOverlayWidget::mouseDoubleClickEvent(QMouseEvent* event) {
                     if (r.adjusted(-3, -3, 3, 3).contains(pt)) {
                         auto sel = m_document->getSelection(page, r.topLeft(), r.bottomRight());
                         if (sel.isValid() && !sel.text().isEmpty()) {
-                            m_selectionPage = page;
+                            m_startPage = page;
+                            m_startPagePt = r.topLeft();
+                            m_endPage = page;
+                            m_endPagePt = r.bottomRight();
+                            m_selectionBoundsMap.clear();
+                            m_selectionBoundsMap[page] = sel.bounds();
                             m_selectedText = sel.text();
-                            m_selectionBounds = sel.bounds();
                             QGuiApplication::clipboard()->setText(m_selectedText);
                             emit textSelected(m_selectedText);
                             update();
@@ -748,25 +927,27 @@ void PdfOverlayWidget::paintEvent(QPaintEvent* event) {
     }
 
     // 3. Draw Active Text Selection (Pixel-Perfect High-Contrast Blue Highlight)
-    if (!m_selectionBounds.isEmpty() && m_selectionPage >= 0) {
-        QRectF pageRect = getPageRect(m_selectionPage);
-        QSizeF ptSize = m_document->pagePointSize(m_selectionPage);
-        if (!pageRect.isEmpty() && !ptSize.isEmpty()) {
-            double scaleX = pageRect.width() / ptSize.width();
-            double scaleY = pageRect.height() / ptSize.height();
+    for (auto it = m_selectionBoundsMap.begin(); it != m_selectionBoundsMap.end(); ++it) {
+        int page = it.key();
+        const auto& bounds = it.value();
+        QRectF pageRect = getPageRect(page);
+        QSizeF ptSize = m_document->pagePointSize(page);
+        if (pageRect.isEmpty() || ptSize.isEmpty() || bounds.isEmpty()) continue;
 
-            painter.setBrush(QColor(40, 130, 245, 95));
-            painter.setPen(QPen(QColor(40, 130, 245, 180), 1));
+        double scaleX = pageRect.width() / ptSize.width();
+        double scaleY = pageRect.height() / ptSize.height();
 
-            for (const auto& poly : m_selectionBounds) {
-                QRectF r = poly.boundingRect();
-                QRectF screenRect(pageRect.left() + r.x() * scaleX,
-                                  pageRect.top() + r.y() * scaleY,
-                                  r.width() * scaleX,
-                                  r.height() * scaleY);
-                painter.fillRect(screenRect, QColor(40, 130, 245, 95));
-                painter.drawRect(screenRect);
-            }
+        painter.setBrush(QColor(40, 130, 245, 95));
+        painter.setPen(QPen(QColor(40, 130, 245, 180), 1));
+
+        for (const auto& poly : bounds) {
+            QRectF r = poly.boundingRect();
+            QRectF screenRect(pageRect.left() + r.x() * scaleX,
+                              pageRect.top() + r.y() * scaleY,
+                              r.width() * scaleX,
+                              r.height() * scaleY);
+            painter.fillRect(screenRect, QColor(40, 130, 245, 95));
+            painter.drawRect(screenRect);
         }
     }
 

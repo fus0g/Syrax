@@ -94,11 +94,17 @@ void EditorPane::setupUi() {
     m_streamInspector->setFont(monoFont);
     m_stack->addWidget(m_streamInspector); // Index 2
 
+    m_imageViewer = new ImageViewerWidget(this);
+    m_imageViewer->setMinimumWidth(0);
+    connect(m_imageViewer, &ImageViewerWidget::insertLatexRequested, this, &EditorPane::insertLatexSnippet);
+    m_stack->addWidget(m_imageViewer); // Index 3
+
     mainLayout->addWidget(m_stack);
 }
 
 void EditorPane::openText(const QString& fullPath, const QString& projectRoot) {
     m_isPdf = false;
+    m_isImage = false;
     m_currentFilePath = fullPath;
     m_pdfToggleContainer->setVisible(false);
     m_stack->setCurrentWidget(m_editor);
@@ -107,6 +113,7 @@ void EditorPane::openText(const QString& fullPath, const QString& projectRoot) {
 
 void EditorPane::openPdf(const QString& fullPath, const QString& projectRoot) {
     m_isPdf = true;
+    m_isImage = false;
     m_currentFilePath = fullPath;
     m_pdfToggleContainer->setVisible(true);
 
@@ -115,6 +122,29 @@ void EditorPane::openPdf(const QString& fullPath, const QString& projectRoot) {
 
     showVisualPdf();
     setFilePath(fullPath, projectRoot);
+}
+
+void EditorPane::openImage(const QString& fullPath, const QString& projectRoot) {
+    m_isPdf = false;
+    m_isImage = true;
+    m_currentFilePath = fullPath;
+    m_pdfToggleContainer->setVisible(false);
+
+    m_imageViewer->loadImage(fullPath, projectRoot);
+    m_stack->setCurrentWidget(m_imageViewer);
+    setFilePath(fullPath, projectRoot);
+}
+
+void EditorPane::showEditor() {
+    m_isPdf = false;
+    m_isImage = false;
+    m_pdfToggleContainer->setVisible(false);
+    m_stack->setCurrentWidget(m_editor);
+}
+
+void EditorPane::showImageViewer() {
+    m_pdfToggleContainer->setVisible(false);
+    m_stack->setCurrentWidget(m_imageViewer);
 }
 
 void EditorPane::showVisualPdf() {
@@ -155,6 +185,11 @@ void EditorPane::setFilePath(const QString& fullPath, const QString& projectRoot
         m_fileIcon->setPixmap(QIcon(QStringLiteral(":/icons/file-bib.svg")).pixmap(14, 14));
     } else if (ext == QStringLiteral("pdf")) {
         m_fileIcon->setPixmap(QIcon(QStringLiteral(":/icons/file-pdf.svg")).pixmap(14, 14));
+    } else if (ext == QStringLiteral("png") || ext == QStringLiteral("jpg") || ext == QStringLiteral("jpeg") ||
+               ext == QStringLiteral("webp") || ext == QStringLiteral("bmp") || ext == QStringLiteral("gif") ||
+               ext == QStringLiteral("svg") || ext == QStringLiteral("ico") || ext == QStringLiteral("tiff") ||
+               ext == QStringLiteral("tif")) {
+        m_fileIcon->setPixmap(QIcon(QStringLiteral(":/icons/file-image.svg")).pixmap(14, 14));
     } else {
         m_fileIcon->setPixmap(QIcon(QStringLiteral(":/icons/file-generic.svg")).pixmap(14, 14));
     }

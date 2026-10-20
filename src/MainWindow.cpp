@@ -125,6 +125,16 @@ void MainWindow::setupUi() {
     m_editorPane = new EditorPane(m_mainSplitter);
     m_editorPane->setMinimumWidth(0);
 
+    connect(m_editorPane, &EditorPane::insertLatexSnippet, this, [this](const QString& snippet) {
+        if (!m_lastTexFilePath.isEmpty() && (m_editorPane->isImage() || m_editorPane->isPdf())) {
+            openFile(m_lastTexFilePath);
+        } else {
+            m_editorPane->showEditor();
+        }
+        m_editorPane->editor()->insertPlainText(snippet);
+        m_editorPane->editor()->setFocus();
+    });
+
     // C. PDF Preview
     m_pdfPreview = new PdfPreviewWidget(m_mainSplitter);
     m_pdfPreview->setMinimumWidth(0);
@@ -237,6 +247,33 @@ void MainWindow::setupDefaultProject() {
         }
     }
 
+    QString figDir = sampleDir + QStringLiteral("/figures");
+    QDir().mkpath(figDir);
+    QString sampleSvg = figDir + QStringLiteral("/architecture.svg");
+    if (!QFile::exists(sampleSvg)) {
+        QFile file(sampleSvg);
+        if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+            QTextStream out(&file);
+            out << "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 400 200\" width=\"400\" height=\"200\">\n"
+                << "  <defs>\n"
+                << "    <linearGradient id=\"grad\" x1=\"0%\" y1=\"0%\" x2=\"100%\" y2=\"100%\">\n"
+                << "      <stop offset=\"0%\" stop-color=\"#0d1117\"/>\n"
+                << "      <stop offset=\"100%\" stop-color=\"#161b22\"/>\n"
+                << "    </linearGradient>\n"
+                << "  </defs>\n"
+                << "  <rect width=\"400\" height=\"200\" rx=\"12\" fill=\"url(#grad)\" stroke=\"#30363d\" stroke-width=\"2\"/>\n"
+                << "  <circle cx=\"80\" cy=\"100\" r=\"35\" fill=\"#238636\" opacity=\"0.8\"/>\n"
+                << "  <text x=\"80\" y=\"106\" font-family=\"Segoe UI, sans-serif\" font-size=\"14\" font-weight=\"bold\" fill=\"#ffffff\" text-anchor=\"middle\">C++20</text>\n"
+                << "  <line x1=\"115\" y1=\"100\" x2=\"165\" y2=\"100\" stroke=\"#58a6ff\" stroke-width=\"3\" stroke-dasharray=\"4,4\"/>\n"
+                << "  <rect x=\"165\" y=\"65\" width=\"80\" height=\"70\" rx=\"8\" fill=\"#1f6feb\" opacity=\"0.8\"/>\n"
+                << "  <text x=\"205\" y=\"106\" font-family=\"Segoe UI, sans-serif\" font-size=\"14\" font-weight=\"bold\" fill=\"#ffffff\" text-anchor=\"middle\">Qt 6.8</text>\n"
+                << "  <line x1=\"245\" y1=\"100\" x2=\"295\" y2=\"100\" stroke=\"#58a6ff\" stroke-width=\"3\" stroke-dasharray=\"4,4\"/>\n"
+                << "  <circle cx=\"330\" cy=\"100\" r=\"35\" fill=\"#d29922\" opacity=\"0.8\"/>\n"
+                << "  <text x=\"330\" y=\"106\" font-family=\"Segoe UI, sans-serif\" font-size=\"14\" font-weight=\"bold\" fill=\"#ffffff\" text-anchor=\"middle\">Tectonic</text>\n"
+                << "</svg>\n";
+        }
+    }
+
     openProjectDirectory(sampleDir);
 }
 
@@ -308,9 +345,24 @@ void MainWindow::openFile(const QString& filePath) {
         return;
     }
 
+    if (ext == QStringLiteral("png") || ext == QStringLiteral("jpg") || ext == QStringLiteral("jpeg") ||
+        ext == QStringLiteral("webp") || ext == QStringLiteral("bmp") || ext == QStringLiteral("gif") ||
+        ext == QStringLiteral("svg") || ext == QStringLiteral("ico") || ext == QStringLiteral("tiff") ||
+        ext == QStringLiteral("tif")) {
+        m_activeFilePath = filePath;
+        m_editorPane->openImage(filePath, m_projectDir);
+        setWindowTitle(QStringLiteral("Syrax — %1 [Image]").arg(fi.fileName()));
+        m_statusBar->setLanguageMode(QStringLiteral("IMAGE"));
+        m_statusBar->setCursorInfo(1, 1);
+        return;
+    }
+
     QFile file(filePath);
     if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
         m_activeFilePath = filePath;
+        if (ext == QStringLiteral("tex")) {
+            m_lastTexFilePath = filePath;
+        }
         QString content = QString::fromUtf8(file.readAll());
 
         m_editorPane->openText(filePath, m_projectDir);
@@ -330,7 +382,9 @@ void MainWindow::openFile(const QString& filePath) {
 }
 
 void MainWindow::saveCurrentFile() {
-    if (m_activeFilePath.isEmpty() || m_activeFilePath.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive)) return;
+    if (m_activeFilePath.isEmpty()) return;
+    if (m_editorPane->isPdf() || m_editorPane->isImage()) return;
+    if (m_activeFilePath.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive)) return;
     if (!m_editorPane->editor()->document()->isModified()) return;
 
     QFile file(m_activeFilePath);
@@ -485,9 +539,9 @@ void MainWindow::onNewProject() {
 }
 
 void MainWindow::onOpenFile() {
-    QString filePath = QFileDialog::getOpenFileName(this, QStringLiteral("Open LaTeX File"),
+    QString filePath = QFileDialog::getOpenFileName(this, QStringLiteral("Open File"),
                                                    m_projectDir,
-                                                   QStringLiteral("LaTeX Files (*.tex *.bib *.sty *.cls);;All Files (*.*)"));
+                                                   QStringLiteral("All Supported (*.tex *.bib *.sty *.cls *.pdf *.png *.jpg *.jpeg *.webp *.bmp *.gif *.svg *.ico *.tiff *.tif);;LaTeX Files (*.tex *.bib *.sty *.cls);;Image Files (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.svg *.ico *.tiff *.tif);;PDF Files (*.pdf);;All Files (*.*)"));
     if (!filePath.isEmpty()) {
         openFile(filePath);
     }

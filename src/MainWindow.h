@@ -72,6 +72,7 @@ private:
 
     QString m_projectDir;
     QString m_activeFilePath;
+    QString m_lastTexFilePath;
     QString m_synctexPath;
     QTimer m_typingDebounceTimer;
 };

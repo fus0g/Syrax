@@ -33,7 +33,10 @@ public:
                 static QIcon pdfIcon(QStringLiteral(":/icons/file-pdf.svg"));
                 option->icon = pdfIcon;
             } else if (lower.endsWith(QStringLiteral(".png")) || lower.endsWith(QStringLiteral(".jpg")) || 
-                       lower.endsWith(QStringLiteral(".jpeg")) || lower.endsWith(QStringLiteral(".svg"))) {
+                       lower.endsWith(QStringLiteral(".jpeg")) || lower.endsWith(QStringLiteral(".svg")) ||
+                       lower.endsWith(QStringLiteral(".webp")) || lower.endsWith(QStringLiteral(".bmp")) ||
+                       lower.endsWith(QStringLiteral(".gif")) || lower.endsWith(QStringLiteral(".ico")) ||
+                       lower.endsWith(QStringLiteral(".tiff")) || lower.endsWith(QStringLiteral(".tif"))) {
                 static QIcon imgIcon(QStringLiteral(":/icons/file-image.svg"));
                 option->icon = imgIcon;
             }

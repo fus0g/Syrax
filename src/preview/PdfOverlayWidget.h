@@ -4,7 +4,9 @@
 #include <QPdfView>
 #include <QPdfDocument>
 #include <QList>
+#include <QMap>
 #include <QPolygonF>
+#include <QTimer>
 #include "PdfAnnotation.h"
 
 class PdfOverlayWidget : public QWidget {
@@ -57,6 +59,10 @@ protected:
     void contextMenuEvent(QContextMenuEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
 
+    // In-document search matches: pair of <pageIndex, pagePointsRect>
+    QList<QPair<int, QRectF>> m_searchMatches;
+    int m_activeSearchIndex = -1;
+
 private:
     QPointF toNormalized(int pageIndex, const QPointF& screenPos) const;
     QPointF toScreen(int pageIndex, const QPointF& normPos) const;
@@ -65,7 +71,8 @@ private:
     QPointF toPagePoints(int pageIndex, const QPointF& screenPos) const;
     QPointF fromPagePoints(int pageIndex, const QPointF& pagePt) const;
     QPointF snapToNearestText(int pageIndex, const QPointF& pagePt) const;
-    void updateSelection(const QPointF& screenPress, const QPointF& screenCurrent);
+    int findClosestPage(const QPointF& pos) const;
+    void updateMultiPageSelection(const QPointF& screenCurrent);
 
     QPdfView* m_pdfView = nullptr;
     QPdfDocument* m_document = nullptr;
@@ -81,13 +88,14 @@ private:
     QPointF m_currentPos;
     QVector<QPointF> m_activeNormStroke;
 
-    // Text Selection State
+    // Text Selection State (Scroll-invariant & multi-page)
     bool m_isSelectingText = false;
-    int m_selectionPage = -1;
+    int m_startPage = -1;
+    QPointF m_startPagePt;
+    int m_endPage = -1;
+    QPointF m_endPagePt;
     QString m_selectedText;
-    QList<QPolygonF> m_selectionBounds; // In page points (1/72")
-
-    // In-document search matches: pair of <pageIndex, pagePointsRect>
-    QList<QPair<int, QRectF>> m_searchMatches;
-    int m_activeSearchIndex = -1;
+    QMap<int, QList<QPolygonF>> m_selectionBoundsMap; // page -> polygons in page points (1/72")
+    QTimer* m_autoScrollTimer = nullptr;
+    QPointF m_lastMousePos;
 };
