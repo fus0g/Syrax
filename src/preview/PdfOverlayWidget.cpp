@@ -2,12 +2,17 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QMouseEvent>
+#include <QKeyEvent>
+#include <QContextMenuEvent>
+#include <QMenu>
+#include <QAction>
 #include <QScrollBar>
 #include <QPdfPageNavigator>
 #include <QInputDialog>
 #include <QGuiApplication>
 #include <QClipboard>
 #include <QUuid>
+#include <QKeySequence>
 
 PdfOverlayWidget::PdfOverlayWidget(QPdfView* pdfView, QPdfDocument* document, QWidget* parent)
     : QWidget(parent ? parent : pdfView->viewport())
@@ -17,7 +22,7 @@ PdfOverlayWidget::PdfOverlayWidget(QPdfView* pdfView, QPdfDocument* document, QW
     setAttribute(Qt::WA_NoSystemBackground);
     setAttribute(Qt::WA_TranslucentBackground);
     setMouseTracking(true);
-    setFocusPolicy(Qt::NoFocus);
+    setFocusPolicy(Qt::StrongFocus);
 
     if (m_pdfView->viewport()) {
         m_pdfView->viewport()->installEventFilter(this);
@@ -48,6 +53,7 @@ bool PdfOverlayWidget::eventFilter(QObject* watched, QEvent* event) {
 void PdfOverlayWidget::setTool(PdfTool tool) {
     m_currentTool = tool;
     m_isInteracting = false;
+    m_isSelectingText = false;
     m_activeNormStroke.clear();
 
     switch (tool) {
@@ -66,7 +72,7 @@ void PdfOverlayWidget::setTool(PdfTool tool) {
         setCursor(Qt::PointingHandCursor);
         break;
     case PdfTool::Eraser:
-        setCursor(Qt::CrossCursor);
+        setCursor(Qt::ForbiddenCursor);
         break;
     }
     update();
@@ -100,6 +106,65 @@ void PdfOverlayWidget::removeLastAnnotation() {
         update();
         emit annotationsChanged();
     }
+}
+
+void PdfOverlayWidget::copySelectedText() {
+    if (!m_selectedText.isEmpty()) {
+        QGuiApplication::clipboard()->setText(m_selectedText);
+    }
+}
+
+void PdfOverlayWidget::clearSelection() {
+    m_isSelectingText = false;
+    m_selectionPage = -1;
+    m_selectedText.clear();
+    m_selectionBounds.clear();
+    update();
+}
+
+void PdfOverlayWidget::convertSelectionToHighlight() {
+    if (m_selectedText.isEmpty() || m_selectionBounds.isEmpty() || m_selectionPage < 0) return;
+    QSizeF ptSize = m_document->pagePointSize(m_selectionPage);
+    if (ptSize.isEmpty()) return;
+
+    for (const auto& poly : m_selectionBounds) {
+        QRectF r = poly.boundingRect();
+        PdfAnnotation ann;
+        ann.id = QUuid::createUuid().toString();
+        ann.page = m_selectionPage;
+        ann.type = AnnotationType::Highlight;
+        ann.color = m_activeColor;
+        ann.normRect = QRectF(r.x() / ptSize.width(), r.y() / ptSize.height(),
+                              r.width() / ptSize.width(), r.height() / ptSize.height());
+        ann.timestamp = QDateTime::currentDateTime();
+        m_annotations.append(ann);
+    }
+    clearSelection();
+    update();
+    emit annotationsChanged();
+}
+
+void PdfOverlayWidget::convertSelectionToUnderline() {
+    if (m_selectedText.isEmpty() || m_selectionBounds.isEmpty() || m_selectionPage < 0) return;
+    QSizeF ptSize = m_document->pagePointSize(m_selectionPage);
+    if (ptSize.isEmpty()) return;
+
+    for (const auto& poly : m_selectionBounds) {
+        QRectF r = poly.boundingRect();
+        PdfAnnotation ann;
+        ann.id = QUuid::createUuid().toString();
+        ann.page = m_selectionPage;
+        ann.type = AnnotationType::Underline;
+        ann.color = m_activeColor;
+        ann.strokeWidth = m_penWidth;
+        ann.normRect = QRectF(r.x() / ptSize.width(), (r.y() + r.height()) / ptSize.height(),
+                              r.width() / ptSize.width(), 0.003);
+        ann.timestamp = QDateTime::currentDateTime();
+        m_annotations.append(ann);
+    }
+    clearSelection();
+    update();
+    emit annotationsChanged();
 }
 
 QRectF PdfOverlayWidget::getPageRect(int pageIndex) const {
@@ -139,10 +204,13 @@ QRectF PdfOverlayWidget::getPageRect(int pageIndex) const {
 }
 
 int PdfOverlayWidget::pageAtPos(const QPointF& pos) const {
-    if (!m_document || m_document->status() != QPdfDocument::Status::Ready) return -1;
-    for (int i = 0; i < m_document->pageCount(); ++i) {
-        QRectF r = getPageRect(i);
-        if (r.contains(pos)) {
+    if (!m_document || m_document->status() != QPdfDocument::Status::Ready) {
+        return -1;
+    }
+    int count = m_document->pageCount();
+    for (int i = 0; i < count; ++i) {
+        QRectF pr = getPageRect(i);
+        if (pr.contains(pos)) {
             return i;
         }
     }
@@ -151,7 +219,7 @@ int PdfOverlayWidget::pageAtPos(const QPointF& pos) const {
 
 QPointF PdfOverlayWidget::toNormalized(int pageIndex, const QPointF& screenPos) const {
     QRectF pageRect = getPageRect(pageIndex);
-    if (pageRect.isEmpty()) return QPointF(0, 0);
+    if (pageRect.isEmpty()) return QPointF();
     double nx = (screenPos.x() - pageRect.left()) / pageRect.width();
     double ny = (screenPos.y() - pageRect.top()) / pageRect.height();
     return QPointF(qBound(0.0, nx, 1.0), qBound(0.0, ny, 1.0));
@@ -159,18 +227,83 @@ QPointF PdfOverlayWidget::toNormalized(int pageIndex, const QPointF& screenPos) 
 
 QPointF PdfOverlayWidget::toScreen(int pageIndex, const QPointF& normPos) const {
     QRectF pageRect = getPageRect(pageIndex);
-    if (pageRect.isEmpty()) return QPointF(0, 0);
     return QPointF(pageRect.left() + normPos.x() * pageRect.width(),
                    pageRect.top() + normPos.y() * pageRect.height());
 }
 
 QRectF PdfOverlayWidget::toScreenRect(int pageIndex, const QRectF& normRect) const {
     QRectF pageRect = getPageRect(pageIndex);
-    if (pageRect.isEmpty()) return QRectF();
     return QRectF(pageRect.left() + normRect.x() * pageRect.width(),
                   pageRect.top() + normRect.y() * pageRect.height(),
                   normRect.width() * pageRect.width(),
                   normRect.height() * pageRect.height());
+}
+
+QPointF PdfOverlayWidget::toPagePoints(int pageIndex, const QPointF& screenPos) const {
+    QRectF pageRect = getPageRect(pageIndex);
+    if (pageRect.isEmpty()) return QPointF();
+    double zoom = m_pdfView->zoomFactor() > 0 ? m_pdfView->zoomFactor() : 1.0;
+    return QPointF((screenPos.x() - pageRect.left()) / zoom,
+                   (screenPos.y() - pageRect.top()) / zoom);
+}
+
+QPointF PdfOverlayWidget::fromPagePoints(int pageIndex, const QPointF& pagePt) const {
+    QRectF pageRect = getPageRect(pageIndex);
+    double zoom = m_pdfView->zoomFactor() > 0 ? m_pdfView->zoomFactor() : 1.0;
+    return QPointF(pageRect.left() + pagePt.x() * zoom,
+                   pageRect.top() + pagePt.y() * zoom);
+}
+
+QPointF PdfOverlayWidget::snapToNearestText(int pageIndex, const QPointF& pagePt) const {
+    if (!m_document || pageIndex < 0 || pageIndex >= m_document->pageCount()) return pagePt;
+    auto all = m_document->getAllText(pageIndex);
+    const auto& bounds = all.bounds();
+    if (bounds.isEmpty()) return pagePt;
+
+    qreal minDist = 1e9;
+    QPointF bestPoint = pagePt;
+
+    for (const auto& poly : bounds) {
+        QRectF r = poly.boundingRect();
+        if (r.contains(pagePt)) {
+            return pagePt;
+        }
+        qreal cx = qBound(r.left(), pagePt.x(), r.right());
+        qreal cy = qBound(r.top(), pagePt.y(), r.bottom());
+        qreal dist = QLineF(pagePt, QPointF(cx, cy)).length();
+        if (dist < minDist) {
+            minDist = dist;
+            bestPoint = QPointF(cx, cy);
+        }
+    }
+    if (minDist < 80.0) {
+        return bestPoint;
+    }
+    return pagePt;
+}
+
+void PdfOverlayWidget::updateSelection(const QPointF& screenPress, const QPointF& screenCurrent) {
+    if (!m_document || m_selectionPage < 0 || m_selectionPage >= m_document->pageCount()) {
+        return;
+    }
+
+    QPointF ptStart = toPagePoints(m_selectionPage, screenPress);
+    QPointF ptEnd = toPagePoints(m_selectionPage, screenCurrent);
+
+    auto sel = m_document->getSelection(m_selectionPage, ptStart, ptEnd);
+    if (!sel.isValid() || sel.text().isEmpty()) {
+        QPointF snapStart = snapToNearestText(m_selectionPage, ptStart);
+        QPointF snapEnd = snapToNearestText(m_selectionPage, ptEnd);
+        sel = m_document->getSelection(m_selectionPage, snapStart, snapEnd);
+    }
+
+    if (sel.isValid() && !sel.text().isEmpty()) {
+        m_selectedText = sel.text();
+        m_selectionBounds = sel.bounds();
+    } else {
+        m_selectedText.clear();
+        m_selectionBounds.clear();
+    }
 }
 
 void PdfOverlayWidget::setSearchMatches(const QList<QPair<int, QRectF>>& matches, int activeIndex) {
@@ -189,17 +322,16 @@ void PdfOverlayWidget::mousePressEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton) {
         int page = pageAtPos(event->position());
         if (page >= 0) {
-            // Check if clicking a Note pin to toggle note view
-            for (auto& ann : m_annotations) {
-                if (ann.page == page && ann.type == AnnotationType::Note) {
-                    QPointF pinPos = toScreen(ann.page, ann.normRect.topLeft());
-                    QRectF pinHit(pinPos.x() - 12, pinPos.y() - 12, 24, 24);
-                    if (pinHit.contains(event->position())) {
-                        ann.isNoteOpen = !ann.isNoteOpen;
-                        update();
-                        return;
-                    }
-                }
+            setFocus();
+
+            // Ctrl + Click = Backward SyncTeX jump
+            if (event->modifiers() & Qt::ControlModifier) {
+                QRectF pageRect = getPageRect(page);
+                double zoom = m_pdfView->zoomFactor() > 0 ? m_pdfView->zoomFactor() : 1.0;
+                double localX = (event->position().x() - pageRect.left()) / zoom;
+                double localY = (event->position().y() - pageRect.top()) / zoom;
+                emit syncBackwardRequested(page + 1, localX, localY);
+                return;
             }
 
             // Eraser Tool
@@ -230,7 +362,23 @@ void PdfOverlayWidget::mousePressEvent(QMouseEvent* event) {
                 return;
             }
 
-            if (m_currentTool != PdfTool::Pointer) {
+            // Note Tool
+            if (m_currentTool == PdfTool::Note) {
+                QPointF normClick = toNormalized(page, event->position());
+                for (auto& ann : m_annotations) {
+                    if (ann.page == page && ann.type == AnnotationType::Note) {
+                        if (QLineF(toScreen(page, ann.normRect.topLeft()), event->position()).length() < 18) {
+                            ann.isNoteOpen = !ann.isNoteOpen;
+                            update();
+                            return;
+                        }
+                    }
+                }
+            }
+
+            // Annotation Drawing Tools
+            if (m_currentTool == PdfTool::Highlight || m_currentTool == PdfTool::Pen || m_currentTool == PdfTool::Underline || m_currentTool == PdfTool::Note) {
+                clearSelection();
                 m_isInteracting = true;
                 m_interactionPage = page;
                 m_pressPos = event->position();
@@ -240,12 +388,36 @@ void PdfOverlayWidget::mousePressEvent(QMouseEvent* event) {
                 update();
                 return;
             }
+
+            // Pointer or TextSelect Tool -> Interactive Text Selection
+            if (m_currentTool == PdfTool::Pointer || m_currentTool == PdfTool::TextSelect) {
+                m_isSelectingText = true;
+                m_selectionPage = page;
+                m_pressPos = event->position();
+                m_currentPos = event->position();
+                m_selectedText.clear();
+                m_selectionBounds.clear();
+                update();
+                return;
+            }
+        } else {
+            // Clicked outside pages
+            clearSelection();
         }
     }
     QWidget::mousePressEvent(event);
 }
 
 void PdfOverlayWidget::mouseMoveEvent(QMouseEvent* event) {
+    // 1. Text Selection in progress
+    if (m_isSelectingText && m_selectionPage >= 0) {
+        m_currentPos = event->position();
+        updateSelection(m_pressPos, m_currentPos);
+        update();
+        return;
+    }
+
+    // 2. Annotation drawing in progress
     if (m_isInteracting && m_interactionPage >= 0) {
         m_currentPos = event->position();
         if (m_currentTool == PdfTool::Pen) {
@@ -254,10 +426,45 @@ void PdfOverlayWidget::mouseMoveEvent(QMouseEvent* event) {
         update();
         return;
     }
+
+    // 3. Hovering with Pointer or TextSelect -> Dynamic I-Beam cursor over text
+    if (m_currentTool == PdfTool::Pointer || m_currentTool == PdfTool::TextSelect) {
+        int page = pageAtPos(event->position());
+        if (page >= 0 && m_document && m_document->status() == QPdfDocument::Status::Ready) {
+            QPointF pt = toPagePoints(page, event->position());
+            auto all = m_document->getAllText(page);
+            bool overText = false;
+            for (const auto& poly : all.bounds()) {
+                if (poly.boundingRect().adjusted(-2, -2, 2, 2).contains(pt)) {
+                    overText = true;
+                    break;
+                }
+            }
+            setCursor(overText ? Qt::IBeamCursor : Qt::ArrowCursor);
+        } else {
+            setCursor(Qt::ArrowCursor);
+        }
+    }
+
     QWidget::mouseMoveEvent(event);
 }
 
 void PdfOverlayWidget::mouseReleaseEvent(QMouseEvent* event) {
+    // 1. Complete Text Selection
+    if (m_isSelectingText && m_selectionPage >= 0) {
+        m_isSelectingText = false;
+        m_currentPos = event->position();
+        updateSelection(m_pressPos, m_currentPos);
+
+        if (!m_selectedText.isEmpty()) {
+            QGuiApplication::clipboard()->setText(m_selectedText);
+            emit textSelected(m_selectedText);
+        }
+        update();
+        return;
+    }
+
+    // 2. Complete Annotation Creation
     if (m_isInteracting && m_interactionPage >= 0) {
         m_currentPos = event->position();
         int page = m_interactionPage;
@@ -321,15 +528,6 @@ void PdfOverlayWidget::mouseReleaseEvent(QMouseEvent* event) {
                 m_annotations.append(ann);
                 emit annotationsChanged();
             }
-        } else if (m_currentTool == PdfTool::TextSelect) {
-            QSizeF ptSize = m_document->pagePointSize(page);
-            QPointF ptStart(p1.x() * ptSize.width(), p1.y() * ptSize.height());
-            QPointF ptEnd(p2.x() * ptSize.width(), p2.y() * ptSize.height());
-            auto sel = m_document->getSelection(page, ptStart, ptEnd);
-            if (sel.isValid() && !sel.text().isEmpty()) {
-                QGuiApplication::clipboard()->setText(sel.text());
-                emit textSelected(sel.text());
-            }
         }
 
         m_isInteracting = false;
@@ -342,18 +540,89 @@ void PdfOverlayWidget::mouseReleaseEvent(QMouseEvent* event) {
 }
 
 void PdfOverlayWidget::mouseDoubleClickEvent(QMouseEvent* event) {
-    if (m_currentTool == PdfTool::Pointer && event->button() == Qt::LeftButton) {
+    if (event->button() == Qt::LeftButton) {
         int page = pageAtPos(event->position());
         if (page >= 0) {
-            QRectF pageRect = getPageRect(page);
-            double zoom = m_pdfView->zoomFactor() > 0 ? m_pdfView->zoomFactor() : 1.0;
-            double localX = (event->position().x() - pageRect.left()) / zoom;
-            double localY = (event->position().y() - pageRect.top()) / zoom;
-            emit syncBackwardRequested(page + 1, localX, localY);
-            return;
+            // Ctrl + Double Click -> SyncTeX jump
+            if (event->modifiers() & Qt::ControlModifier) {
+                QRectF pageRect = getPageRect(page);
+                double zoom = m_pdfView->zoomFactor() > 0 ? m_pdfView->zoomFactor() : 1.0;
+                double localX = (event->position().x() - pageRect.left()) / zoom;
+                double localY = (event->position().y() - pageRect.top()) / zoom;
+                emit syncBackwardRequested(page + 1, localX, localY);
+                return;
+            }
+
+            // Word Selection on Double Click
+            if (m_currentTool == PdfTool::Pointer || m_currentTool == PdfTool::TextSelect) {
+                QPointF pt = toPagePoints(page, event->position());
+                auto all = m_document->getAllText(page);
+                for (const auto& poly : all.bounds()) {
+                    QRectF r = poly.boundingRect();
+                    if (r.adjusted(-3, -3, 3, 3).contains(pt)) {
+                        auto sel = m_document->getSelection(page, r.topLeft(), r.bottomRight());
+                        if (sel.isValid() && !sel.text().isEmpty()) {
+                            m_selectionPage = page;
+                            m_selectedText = sel.text();
+                            m_selectionBounds = sel.bounds();
+                            QGuiApplication::clipboard()->setText(m_selectedText);
+                            emit textSelected(m_selectedText);
+                            update();
+                            return;
+                        }
+                    }
+                }
+
+                // Double click in empty margin defaults to SyncTeX backward jump
+                QRectF pageRect = getPageRect(page);
+                double zoom = m_pdfView->zoomFactor() > 0 ? m_pdfView->zoomFactor() : 1.0;
+                double localX = (event->position().x() - pageRect.left()) / zoom;
+                double localY = (event->position().y() - pageRect.top()) / zoom;
+                emit syncBackwardRequested(page + 1, localX, localY);
+                return;
+            }
         }
     }
     QWidget::mouseDoubleClickEvent(event);
+}
+
+void PdfOverlayWidget::keyPressEvent(QKeyEvent* event) {
+    if (event->matches(QKeySequence::Copy) || (event->key() == Qt::Key_C && (event->modifiers() & Qt::ControlModifier))) {
+        copySelectedText();
+        event->accept();
+        return;
+    } else if (event->key() == Qt::Key_Escape) {
+        clearSelection();
+        event->accept();
+        return;
+    }
+    QWidget::keyPressEvent(event);
+}
+
+void PdfOverlayWidget::contextMenuEvent(QContextMenuEvent* event) {
+    if (!m_selectedText.isEmpty()) {
+        QMenu menu(this);
+        auto* copyAct = menu.addAction(QIcon(QStringLiteral(":/icons/file-generic.svg")), QStringLiteral("Copy (Ctrl+C)"));
+        menu.addSeparator();
+        auto* hlAct = menu.addAction(QIcon(QStringLiteral(":/icons/highlighter.svg")), QStringLiteral("Highlight Selection"));
+        auto* ulAct = menu.addAction(QIcon(QStringLiteral(":/icons/underline.svg")), QStringLiteral("Underline Selection"));
+        menu.addSeparator();
+        auto* clearAct = menu.addAction(QStringLiteral("Deselect"));
+
+        QAction* selected = menu.exec(event->globalPos());
+        if (selected == copyAct) {
+            copySelectedText();
+        } else if (selected == hlAct) {
+            convertSelectionToHighlight();
+        } else if (selected == ulAct) {
+            convertSelectionToUnderline();
+        } else if (selected == clearAct) {
+            clearSelection();
+        }
+        event->accept();
+        return;
+    }
+    QWidget::contextMenuEvent(event);
 }
 
 void PdfOverlayWidget::paintEvent(QPaintEvent* event) {
@@ -371,7 +640,6 @@ void PdfOverlayWidget::paintEvent(QPaintEvent* event) {
         if (ann.type == AnnotationType::Highlight) {
             QRectF r = toScreenRect(ann.page, ann.normRect);
             painter.fillRect(r, ann.color);
-            // Crisp border
             QColor borderCol = ann.color;
             borderCol.setAlpha(qMin(255, ann.color.alpha() + 80));
             painter.setPen(QPen(borderCol, 1));
@@ -395,7 +663,6 @@ void PdfOverlayWidget::paintEvent(QPaintEvent* event) {
             painter.drawLine(r.bottomLeft(), r.bottomRight());
         } else if (ann.type == AnnotationType::Note) {
             QPointF p = toScreen(ann.page, ann.normRect.topLeft());
-            // Sticky Pin Badge
             painter.setPen(QPen(QColor(0, 0, 0, 150), 1));
             painter.setBrush(ann.color);
             painter.drawEllipse(p, 9, 9);
@@ -403,7 +670,6 @@ void PdfOverlayWidget::paintEvent(QPaintEvent* event) {
             painter.setFont(QFont(QStringLiteral("Segoe UI"), 8, QFont::Bold));
             painter.drawText(QRectF(p.x() - 9, p.y() - 9, 18, 18), Qt::AlignCenter, QStringLiteral("📌"));
 
-            // If note is open, draw floating comment box
             if (ann.isNoteOpen && !ann.noteText.isEmpty()) {
                 QRectF card(p.x() + 14, p.y() - 10, 180, 60);
                 painter.setBrush(QColor(26, 26, 32, 235));
@@ -437,7 +703,25 @@ void PdfOverlayWidget::paintEvent(QPaintEvent* event) {
         painter.drawRect(screenRect);
     }
 
-    // 3. Draw Active Interaction Previews
+    // 3. Draw Active Text Selection (Standard High-Contrast Blue Highlight)
+    if (!m_selectionBounds.isEmpty() && m_selectionPage >= 0) {
+        QRectF pageRect = getPageRect(m_selectionPage);
+        if (!pageRect.isEmpty()) {
+            double zoom = m_pdfView->zoomFactor() > 0 ? m_pdfView->zoomFactor() : 1.0;
+            for (const auto& poly : m_selectionBounds) {
+                QRectF r = poly.boundingRect();
+                QRectF screenRect(pageRect.left() + r.x() * zoom,
+                                  pageRect.top() + r.y() * zoom,
+                                  r.width() * zoom,
+                                  r.height() * zoom);
+                painter.fillRect(screenRect, QColor(40, 130, 245, 95));
+                painter.setPen(QPen(QColor(40, 130, 245, 180), 1));
+                painter.drawRect(screenRect);
+            }
+        }
+    }
+
+    // 4. Draw Active Interaction Previews
     if (m_isInteracting && m_interactionPage >= 0) {
         if (m_currentTool == PdfTool::Highlight) {
             QRectF r(QPointF(qMin(m_pressPos.x(), m_currentPos.x()), qMin(m_pressPos.y(), m_currentPos.y())),
@@ -460,13 +744,8 @@ void PdfOverlayWidget::paintEvent(QPaintEvent* event) {
             QPen pen(m_activeColor, m_penWidth * (m_pdfView->zoomFactor() > 0 ? m_pdfView->zoomFactor() : 1.0),
                      Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
             painter.setPen(pen);
-            painter.drawLine(m_pressPos, m_currentPos);
-        } else if (m_currentTool == PdfTool::TextSelect) {
-            QRectF r(QPointF(qMin(m_pressPos.x(), m_currentPos.x()), qMin(m_pressPos.y(), m_currentPos.y())),
-                     QPointF(qMax(m_pressPos.x(), m_currentPos.x()), qMax(m_pressPos.y(), m_currentPos.y())));
-            painter.fillRect(r, QColor(0, 122, 255, 60));
-            painter.setPen(QPen(QColor(0, 122, 255), 1, Qt::DashLine));
-            painter.drawRect(r);
+            painter.drawLine(QPointF(m_pressPos.x(), m_currentPos.y()),
+                             QPointF(m_currentPos.x(), m_currentPos.y()));
         }
     }
 }

@@ -14,6 +14,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QStyle>
+#include <QShortcut>
 #include <QPdfWriter>
 
 PdfPreviewWidget::PdfPreviewWidget(QWidget* parent)
@@ -71,6 +72,11 @@ void PdfPreviewWidget::setupUi() {
     m_overlay = new PdfOverlayWidget(m_pdfView, m_document, m_pdfView->viewport());
     m_overlay->setGeometry(m_pdfView->viewport()->rect());
     connect(m_overlay, &PdfOverlayWidget::syncBackwardRequested, this, &PdfPreviewWidget::syncBackwardRequested);
+
+    auto* copyShortcut = new QShortcut(QKeySequence::Copy, this);
+    connect(copyShortcut, &QShortcut::activated, this, [this]() {
+        if (m_overlay) m_overlay->copySelectedText();
+    });
 
     // Debounce timer for smooth resizing
     m_resizeDebounceTimer.setSingleShot(true);
@@ -697,6 +703,7 @@ bool PdfPreviewWidget::loadPdf(const QString& pdfPath) {
         }
     }
     if (m_overlay) {
+        m_overlay->clearSelection();
         m_overlay->update();
     }
     return true;

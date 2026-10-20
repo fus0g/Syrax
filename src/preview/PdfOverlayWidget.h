@@ -4,6 +4,7 @@
 #include <QPdfView>
 #include <QPdfDocument>
 #include <QList>
+#include <QPolygonF>
 #include "PdfAnnotation.h"
 
 class PdfOverlayWidget : public QWidget {
@@ -33,6 +34,14 @@ public:
     void setSearchMatches(const QList<QPair<int, QRectF>>& matches, int activeIndex);
     void clearSearchMatches();
 
+    // Text Selection & Copy
+    bool hasSelection() const { return !m_selectedText.isEmpty(); }
+    QString selectedText() const { return m_selectedText; }
+    void copySelectedText();
+    void clearSelection();
+    void convertSelectionToHighlight();
+    void convertSelectionToUnderline();
+
 signals:
     void annotationsChanged();
     void syncBackwardRequested(int page, double x, double y);
@@ -44,12 +53,19 @@ protected:
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
+    void contextMenuEvent(QContextMenuEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     QPointF toNormalized(int pageIndex, const QPointF& screenPos) const;
     QPointF toScreen(int pageIndex, const QPointF& normPos) const;
     QRectF toScreenRect(int pageIndex, const QRectF& normRect) const;
+
+    QPointF toPagePoints(int pageIndex, const QPointF& screenPos) const;
+    QPointF fromPagePoints(int pageIndex, const QPointF& pagePt) const;
+    QPointF snapToNearestText(int pageIndex, const QPointF& pagePt) const;
+    void updateSelection(const QPointF& screenPress, const QPointF& screenCurrent);
 
     QPdfView* m_pdfView = nullptr;
     QPdfDocument* m_document = nullptr;
@@ -65,7 +81,13 @@ private:
     QPointF m_currentPos;
     QVector<QPointF> m_activeNormStroke;
 
-    // Search matches: pair of <pageIndex, pagePointsRect>
+    // Text Selection State
+    bool m_isSelectingText = false;
+    int m_selectionPage = -1;
+    QString m_selectedText;
+    QList<QPolygonF> m_selectionBounds; // In page points (1/72")
+
+    // In-document search matches: pair of <pageIndex, pagePointsRect>
     QList<QPair<int, QRectF>> m_searchMatches;
     int m_activeSearchIndex = -1;
 };
