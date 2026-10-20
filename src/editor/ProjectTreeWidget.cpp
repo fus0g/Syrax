@@ -53,6 +53,7 @@ ProjectTreeWidget::ProjectTreeWidget(QWidget* parent)
 
 void ProjectTreeWidget::setupUi() {
     setMinimumWidth(0);
+    setObjectName(QStringLiteral("projectTreeWidget"));
 
     auto* mainLayout = new QVBoxLayout(this);
     mainLayout->setContentsMargins(0, 0, 0, 0);

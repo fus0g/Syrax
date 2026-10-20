@@ -9,12 +9,12 @@ BottomStatusBar::BottomStatusBar(QWidget* parent)
 }
 
 void BottomStatusBar::setupUi() {
-    setFixedHeight(22);
+    setFixedHeight(24);
     setMinimumWidth(0);
     setObjectName(QStringLiteral("bottomStatusBar"));
 
     auto* mainLayout = new QHBoxLayout(this);
-    mainLayout->setContentsMargins(8, 0, 8, 0);
+    mainLayout->setContentsMargins(10, 0, 10, 0);
     mainLayout->setSpacing(4);
 
     // 1. Left: Diagnostics drawer indicator button

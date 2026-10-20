@@ -52,6 +52,7 @@ PdfPreviewWidget::~PdfPreviewWidget() {
 
 void PdfPreviewWidget::setupUi() {
     setMinimumWidth(0);
+    setObjectName(QStringLiteral("pdfPreviewWidget"));
 
     auto* mainLayout = new QVBoxLayout(this);
     mainLayout->setContentsMargins(0, 0, 0, 0);

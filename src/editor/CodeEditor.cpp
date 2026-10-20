@@ -29,6 +29,8 @@ CodeEditor::CodeEditor(QWidget* parent)
     , m_highlighter(new SyraxHighlighter(document()))
     , m_completer(new LaTeXCompleter(this))
 {
+    setObjectName(QStringLiteral("codeEditor"));
+
     // VS Code Windows default editor font: Consolas, 'Courier New', monospace at 14px
     QFont font(QStringLiteral("Consolas"));
     font.setFamilies({
@@ -118,7 +120,7 @@ void CodeEditor::highlightCurrentLine() {
 
 void CodeEditor::lineNumberAreaPaintEvent(QPaintEvent* event) {
     QPainter painter(m_lineNumberArea);
-    painter.fillRect(event->rect(), QColor(QStringLiteral("#101010")));
+    painter.fillRect(event->rect(), QColor(QStringLiteral("#0e0e12")));
 
     QTextBlock block = firstVisibleBlock();
     int blockNumber = block.blockNumber();
@@ -130,7 +132,7 @@ void CodeEditor::lineNumberAreaPaintEvent(QPaintEvent* event) {
         if (block.isVisible() && bottom >= event->rect().top()) {
             QString number = QString::number(blockNumber + 1);
             if (blockNumber == currentLine) {
-                painter.setPen(QColor(QStringLiteral("#C6C6C6")));
+                painter.setPen(QColor(QStringLiteral("#FFC799")));
             } else {
                 painter.setPen(QColor(QStringLiteral("#6E7681")));
             }

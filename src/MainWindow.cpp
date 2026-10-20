@@ -141,12 +141,20 @@ void MainWindow::setupUi() {
     connect(m_toolbar, &TopToolbar::closeClicked, this, &MainWindow::close);
 
     // 2. Main Workspace Splitters (Left: Explorer, Center: Editor tabs, Right: PDF Preview)
-    m_verticalSplitter = new QSplitter(Qt::Vertical, rootWidget);
+    auto* workspaceContainer = new QWidget(rootWidget);
+    workspaceContainer->setObjectName(QStringLiteral("workspaceContainer"));
+    auto* wsLayout = new QVBoxLayout(workspaceContainer);
+    wsLayout->setContentsMargins(8, 8, 8, 0);
+    wsLayout->setSpacing(0);
+
+    m_verticalSplitter = new QSplitter(Qt::Vertical, workspaceContainer);
     m_verticalSplitter->setChildrenCollapsible(true);
+    m_verticalSplitter->setHandleWidth(8);
     m_verticalSplitter->setObjectName(QStringLiteral("verticalSplitter"));
 
     m_mainSplitter = new QSplitter(Qt::Horizontal, m_verticalSplitter);
     m_mainSplitter->setChildrenCollapsible(true);
+    m_mainSplitter->setHandleWidth(8);
     m_mainSplitter->setObjectName(QStringLiteral("mainSplitter"));
 
     // A. Project File Tree
@@ -234,11 +242,19 @@ void MainWindow::setupUi() {
     m_verticalSplitter->setStretchFactor(0, 1);
     m_verticalSplitter->setStretchFactor(1, 0);
 
-    rootLayout->addWidget(m_verticalSplitter, 1);
+    wsLayout->addWidget(m_verticalSplitter);
+    rootLayout->addWidget(workspaceContainer, 1);
 
-    // 3. Bottom Status Bar (VS Code style)
-    m_statusBar = new BottomStatusBar(rootWidget);
-    rootLayout->addWidget(m_statusBar);
+    // 3. Floating Bottom Status Bar (VS Code Island style capsule)
+    auto* statusContainer = new QWidget(rootWidget);
+    statusContainer->setObjectName(QStringLiteral("statusContainer"));
+    auto* statusLayout = new QVBoxLayout(statusContainer);
+    statusLayout->setContentsMargins(8, 8, 8, 8);
+    statusLayout->setSpacing(0);
+
+    m_statusBar = new BottomStatusBar(statusContainer);
+    statusLayout->addWidget(m_statusBar);
+    rootLayout->addWidget(statusContainer);
 
     connect(m_statusBar, &BottomStatusBar::diagnosticsClicked, this, &MainWindow::toggleDiagnostics);
 
