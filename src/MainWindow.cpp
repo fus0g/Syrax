@@ -1,6 +1,5 @@
 #include "MainWindow.h"
 #include "dialogs/TemplatesDialog.h"
-#include "widgets/DockTitleBarWidget.h"
 #include <QFileDialog>
 #include <QStandardPaths>
 #include <QDir>
@@ -121,7 +120,7 @@ void MainWindow::setupUi() {
     connect(m_toolbar, &TopToolbar::toggleExplorerClicked, this, &MainWindow::toggleExplorer);
     connect(m_toolbar, &TopToolbar::togglePreviewClicked, this, &MainWindow::togglePreview);
     connect(m_toolbar, &TopToolbar::toggleDiagnosticsClicked, this, &MainWindow::toggleDiagnostics);
-    connect(m_toolbar, &TopToolbar::resetLayoutClicked, this, &MainWindow::resetDockLayout);
+    connect(m_toolbar, &TopToolbar::resetLayoutClicked, this, &MainWindow::resetLayout);
     connect(m_toolbar, &TopToolbar::closeTabClicked, this, [this]() { m_editorPane->closeCurrentTab(); });
     connect(m_toolbar, &TopToolbar::closeAllTabsClicked, this, [this]() { m_editorPane->closeAllTabs(); });
 
@@ -136,57 +135,101 @@ void MainWindow::setupUi() {
     });
     connect(m_toolbar, &TopToolbar::closeClicked, this, &MainWindow::close);
 
-    // 2. Docking Workspace (Nested, Tabbed, Floating & Resizable Docks)
-    m_dockWorkspace = new QMainWindow(rootWidget);
-    m_dockWorkspace->setObjectName(QStringLiteral("dockWorkspace"));
-    m_dockWorkspace->setDockNestingEnabled(true);
-    m_dockWorkspace->setDockOptions(QMainWindow::AnimatedDocks |
-                                    QMainWindow::AllowNestedDocks |
-                                    QMainWindow::AllowTabbedDocks |
-                                    QMainWindow::GroupedDragging);
-    m_dockWorkspace->setCorner(Qt::TopLeftCorner, Qt::LeftDockWidgetArea);
-    m_dockWorkspace->setCorner(Qt::BottomLeftCorner, Qt::LeftDockWidgetArea);
-    m_dockWorkspace->setCorner(Qt::TopRightCorner, Qt::RightDockWidgetArea);
-    m_dockWorkspace->setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
+    // 2. Main Workspace Splitters (Left: Explorer, Center: Editor tabs, Right: PDF Preview)
+    m_verticalSplitter = new QSplitter(Qt::Vertical, rootWidget);
+    m_verticalSplitter->setChildrenCollapsible(true);
+    m_verticalSplitter->setObjectName(QStringLiteral("verticalSplitter"));
 
-    // A. Project File Tree Dock
-    m_projectTree = new ProjectTreeWidget(m_dockWorkspace);
+    m_mainSplitter = new QSplitter(Qt::Horizontal, m_verticalSplitter);
+    m_mainSplitter->setChildrenCollapsible(true);
+    m_mainSplitter->setObjectName(QStringLiteral("mainSplitter"));
+
+    // A. Project File Tree
+    m_projectTree = new ProjectTreeWidget(m_mainSplitter);
     m_projectTree->setMinimumWidth(0);
     connect(m_projectTree, &ProjectTreeWidget::fileSelected, this, &MainWindow::onFileSelected);
     connect(m_projectTree, &ProjectTreeWidget::fileCreated, this, &MainWindow::onFileCreated);
-
-    m_explorerDock = new QDockWidget(QStringLiteral("EXPLORER"), m_dockWorkspace);
-    m_explorerDock->setObjectName(QStringLiteral("explorerDock"));
-    m_explorerDock->setWidget(m_projectTree);
-    m_explorerDock->setTitleBarWidget(new DockTitleBarWidget(QStringLiteral("Project Explorer"), QIcon(QStringLiteral(":/icons/folder.svg")), m_explorerDock));
-    m_dockWorkspace->addDockWidget(Qt::LeftDockWidgetArea, m_explorerDock);
+    m_mainSplitter->addWidget(m_projectTree);
 
     // B. Central Multi-Tab Editor Workspace
-    m_editorPane = new EditorPane(m_dockWorkspace);
+    m_editorPane = new EditorPane(m_mainSplitter);
     m_editorPane->setMinimumWidth(0);
-    m_dockWorkspace->setCentralWidget(m_editorPane);
+    connect(m_editorPane, &EditorPane::insertLatexSnippet, this, [this](const QString& snippet) {
+        if (m_editorPane->editor()) {
+            m_editorPane->editor()->insertPlainText(snippet);
+            m_editorPane->editor()->setFocus();
+        }
+    });
+    connect(m_editorPane, &EditorPane::currentFileChanged, this, &MainWindow::onCurrentTabFileChanged);
+    connect(m_editorPane, &EditorPane::cursorInfoChanged, this, [this](int line, int col) {
+        m_statusBar->setCursorInfo(line, col);
+    });
+    connect(m_editorPane, &EditorPane::compileRequested, this, &MainWindow::onCompileRequested);
+    connect(m_editorPane, &EditorPane::saveRequested, this, &MainWindow::onSaveRequested);
+    connect(m_editorPane, &EditorPane::syncForwardRequested, this, &MainWindow::onSyncForward);
+    connect(m_editorPane, &EditorPane::syncBackwardRequested, this, &MainWindow::onSyncBackward);
+    connect(m_editorPane, &EditorPane::newFileRequested, this, &MainWindow::onNewFile);
+    m_mainSplitter->addWidget(m_editorPane);
 
-    // C. PDF Preview Dock
-    m_pdfPreview = new PdfPreviewWidget(m_dockWorkspace);
+    // C. Live Rendered PDF Preview
+    m_pdfPreview = new PdfPreviewWidget(m_mainSplitter);
     m_pdfPreview->setMinimumWidth(0);
+    connect(m_pdfPreview, &PdfPreviewWidget::syncBackwardRequested, this, &MainWindow::onSyncBackward);
+    connect(m_pdfPreview, &PdfPreviewWidget::detachRequested, this, &MainWindow::togglePdfDetach);
+    m_mainSplitter->addWidget(m_pdfPreview);
 
-    m_previewDock = new QDockWidget(QStringLiteral("PDF PREVIEW"), m_dockWorkspace);
-    m_previewDock->setObjectName(QStringLiteral("previewDock"));
-    m_previewDock->setWidget(m_pdfPreview);
-    m_previewDock->setTitleBarWidget(new DockTitleBarWidget(QStringLiteral("PDF Preview"), QIcon(QStringLiteral(":/icons/file-pdf.svg")), m_previewDock));
-    m_dockWorkspace->addDockWidget(Qt::RightDockWidgetArea, m_previewDock);
+    // D. Detached PDF Placeholder (Visible when PDF preview is popped out)
+    m_detachedPlaceholder = new QWidget(m_mainSplitter);
+    m_detachedPlaceholder->setObjectName(QStringLiteral("detachedPlaceholder"));
+    auto* detachedLayout = new QVBoxLayout(m_detachedPlaceholder);
+    detachedLayout->setContentsMargins(20, 20, 20, 20);
+    detachedLayout->setSpacing(12);
+    detachedLayout->addStretch();
+    auto* lblDetachedIcon = new QLabel(m_detachedPlaceholder);
+    lblDetachedIcon->setPixmap(QIcon(QStringLiteral(":/icons/file-pdf.svg")).pixmap(36, 36));
+    lblDetachedIcon->setAlignment(Qt::AlignCenter);
+    detachedLayout->addWidget(lblDetachedIcon);
+    auto* lblDetachedText = new QLabel(QStringLiteral("PDF Preview Detached\n(Open in Floating Window)"), m_detachedPlaceholder);
+    lblDetachedText->setAlignment(Qt::AlignCenter);
+    lblDetachedText->setStyleSheet(QStringLiteral("color: #8B949E; font-size: 13px;"));
+    detachedLayout->addWidget(lblDetachedText);
+    auto* btnDockBack = new QPushButton(QStringLiteral("Dock Back"), m_detachedPlaceholder);
+    btnDockBack->setFixedSize(100, 28);
+    btnDockBack->setStyleSheet(QStringLiteral("QPushButton { background-color: #FFC799; color: #0d0d0f; font-weight: 600; border: 1px solid #FFC799; border-radius: 2px; } "
+                                             "QPushButton:hover { background-color: #FFD4AD; }"));
+    connect(btnDockBack, &QPushButton::clicked, this, &MainWindow::dockPdfPreview);
+    detachedLayout->addWidget(btnDockBack, 0, Qt::AlignCenter);
+    detachedLayout->addStretch();
+    m_detachedPlaceholder->hide();
+    m_mainSplitter->addWidget(m_detachedPlaceholder);
 
-    // D. Diagnostics & Log Drawer Dock
-    m_diagnostics = new DiagnosticsDrawer(m_dockWorkspace);
+    // Proportions: 220px Sidebar, 45% Editor, 55% PDF
+    m_mainSplitter->setCollapsible(0, true);
+    m_mainSplitter->setCollapsible(1, false);
+    m_mainSplitter->setCollapsible(2, true);
+    m_mainSplitter->setStretchFactor(0, 0);
+    m_mainSplitter->setStretchFactor(1, 1);
+    m_mainSplitter->setStretchFactor(2, 1);
+    m_mainSplitter->setSizes({220, 600, 620});
+
+    m_verticalSplitter->addWidget(m_mainSplitter);
+
+    // E. Diagnostics Drawer
+    m_diagnostics = new DiagnosticsDrawer(m_verticalSplitter);
     m_diagnostics->setMinimumHeight(0);
+    connect(m_diagnostics, &DiagnosticsDrawer::jumpToLine, this, [this](int line) {
+        if (m_editorPane->editor()) {
+            m_editorPane->editor()->gotoLine(line);
+            m_editorPane->editor()->setFocus();
+        }
+    });
+    m_verticalSplitter->addWidget(m_diagnostics);
+    m_diagnostics->hide(); // HIDDEN BY DEFAULT!
 
-    m_diagnosticsDock = new QDockWidget(QStringLiteral("PROBLEMS & LOG"), m_dockWorkspace);
-    m_diagnosticsDock->setObjectName(QStringLiteral("diagnosticsDock"));
-    m_diagnosticsDock->setWidget(m_diagnostics);
-    m_diagnosticsDock->setTitleBarWidget(new DockTitleBarWidget(QStringLiteral("Diagnostics & Compiler Log"), QIcon(QStringLiteral(":/icons/alert-circle.svg")), m_diagnosticsDock));
-    m_dockWorkspace->addDockWidget(Qt::BottomDockWidgetArea, m_diagnosticsDock);
+    m_verticalSplitter->setStretchFactor(0, 1);
+    m_verticalSplitter->setStretchFactor(1, 0);
 
-    rootLayout->addWidget(m_dockWorkspace, 1);
+    rootLayout->addWidget(m_verticalSplitter, 1);
 
     // 3. Bottom Status Bar (VS Code style)
     m_statusBar = new BottomStatusBar(rootWidget);
@@ -236,9 +279,6 @@ void MainWindow::setupUi() {
 
     auto* scSaveAll = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S), this);
     connect(scSaveAll, &QShortcut::activated, this, &MainWindow::onSaveAll);
-
-    // Initial Layout Proportions
-    resetDockLayout();
 
     setCentralWidget(rootWidget);
 }
@@ -436,36 +476,104 @@ void MainWindow::onCurrentTabFileChanged(const QString& filePath) {
     }
 }
 
-void MainWindow::resetDockLayout() {
-    m_dockWorkspace->addDockWidget(Qt::LeftDockWidgetArea, m_explorerDock);
-    m_dockWorkspace->addDockWidget(Qt::RightDockWidgetArea, m_previewDock);
-    m_dockWorkspace->addDockWidget(Qt::BottomDockWidgetArea, m_diagnosticsDock);
-
-    m_explorerDock->setFloating(false);
-    m_previewDock->setFloating(false);
-    m_diagnosticsDock->setFloating(false);
-
-    m_explorerDock->show();
-    m_previewDock->show();
-    m_diagnosticsDock->show();
-
-    m_dockWorkspace->resizeDocks({m_explorerDock, m_previewDock}, {240, 640}, Qt::Horizontal);
-    m_dockWorkspace->resizeDocks({m_diagnosticsDock}, {160}, Qt::Vertical);
+void MainWindow::resetLayout() {
+    if (m_pdfPreview->isDetached()) {
+        dockPdfPreview();
+    }
+    m_projectTree->show();
+    m_editorPane->show();
+    m_pdfPreview->show();
+    m_diagnostics->hide();
+    m_mainSplitter->setSizes({220, 600, 620});
 }
 
 void MainWindow::toggleExplorer() {
-    m_explorerDock->setVisible(!m_explorerDock->isVisible());
-    if (m_explorerDock->isVisible()) m_explorerDock->raise();
+    m_projectTree->setVisible(!m_projectTree->isVisible());
+    if (m_projectTree->isVisible()) {
+        QList<int> sizes = m_mainSplitter->sizes();
+        if (sizes.size() >= 3 && sizes[0] < 50) {
+            sizes[0] = 220;
+            m_mainSplitter->setSizes(sizes);
+        }
+    }
 }
 
 void MainWindow::togglePreview() {
-    m_previewDock->setVisible(!m_previewDock->isVisible());
-    if (m_previewDock->isVisible()) m_previewDock->raise();
+    if (m_pdfPreview->isDetached()) {
+        dockPdfPreview();
+    } else {
+        m_pdfPreview->setVisible(!m_pdfPreview->isVisible());
+        if (m_pdfPreview->isVisible()) {
+            QList<int> sizes = m_mainSplitter->sizes();
+            if (sizes.size() >= 3 && sizes[2] < 50) {
+                sizes[2] = 620;
+                m_mainSplitter->setSizes(sizes);
+            }
+        }
+    }
 }
 
 void MainWindow::toggleDiagnostics() {
-    m_diagnosticsDock->setVisible(!m_diagnosticsDock->isVisible());
-    if (m_diagnosticsDock->isVisible()) m_diagnosticsDock->raise();
+    m_diagnostics->setVisible(!m_diagnostics->isVisible());
+    if (m_diagnostics->isVisible()) {
+        m_diagnostics->raise();
+        QList<int> sizes = m_verticalSplitter->sizes();
+        if (sizes.size() >= 2 && sizes[1] < 50) {
+            sizes[1] = 180;
+            m_verticalSplitter->setSizes(sizes);
+        }
+    }
+}
+
+void MainWindow::togglePdfDetach() {
+    if (m_pdfPreview->isDetached()) {
+        dockPdfPreview();
+    } else {
+        if (!m_floatingPdfWindow) {
+            m_floatingPdfWindow = new QWidget(nullptr, Qt::Window);
+            m_floatingPdfWindow->setObjectName(QStringLiteral("floatingPdfWindow"));
+            m_floatingPdfWindow->setWindowTitle(QStringLiteral("Syrax — PDF Preview [Detached]"));
+            m_floatingPdfWindow->setWindowIcon(QIcon(QStringLiteral(":/icons/file-pdf.svg")));
+            m_floatingPdfWindow->resize(800, 950);
+
+            auto* flLayout = new QVBoxLayout(m_floatingPdfWindow);
+            flLayout->setContentsMargins(0, 0, 0, 0);
+            flLayout->setSpacing(0);
+
+            m_floatingPdfWindow->installEventFilter(this);
+        }
+
+        m_mainSplitter->setUpdatesEnabled(false);
+        m_pdfPreview->setParent(m_floatingPdfWindow);
+        m_floatingPdfWindow->layout()->addWidget(m_pdfPreview);
+        m_pdfPreview->show();
+        m_pdfPreview->setDetached(true);
+
+        m_detachedPlaceholder->show();
+        m_mainSplitter->setUpdatesEnabled(true);
+        m_floatingPdfWindow->show();
+        m_floatingPdfWindow->raise();
+        m_floatingPdfWindow->activateWindow();
+    }
+}
+
+void MainWindow::dockPdfPreview() {
+    if (!m_pdfPreview->isDetached()) return;
+
+    if (m_floatingPdfWindow && m_floatingPdfWindow->isVisible()) {
+        m_floatingPdfWindow->hide();
+    }
+
+    m_mainSplitter->setUpdatesEnabled(false);
+    m_detachedPlaceholder->hide();
+
+    // Re-insert into main splitter at index 2
+    m_mainSplitter->insertWidget(2, m_pdfPreview);
+    m_pdfPreview->show();
+    m_pdfPreview->setDetached(false);
+
+    m_mainSplitter->setSizes({220, 600, 620});
+    m_mainSplitter->setUpdatesEnabled(true);
 }
 
 void MainWindow::saveCurrentFile() {
@@ -788,4 +896,12 @@ void MainWindow::changeEvent(QEvent* event) {
         style()->polish(this);
     }
     QMainWindow::changeEvent(event);
+}
+
+bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == m_floatingPdfWindow && event->type() == QEvent::Close) {
+        dockPdfPreview();
+        return true;
+    }
+    return QMainWindow::eventFilter(watched, event);
 }

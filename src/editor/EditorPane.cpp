@@ -6,7 +6,6 @@
 #include <QDir>
 #include <QFile>
 #include <QMessageBox>
-#include <QTabBar>
 #include <QMenu>
 #include <QAction>
 #include <QDesktopServices>
@@ -30,9 +29,31 @@ void EditorPane::setupUi() {
     mainLayout->setContentsMargins(0, 0, 0, 0);
     mainLayout->setSpacing(0);
 
-    // 1. Breadcrumb Bar
+    // 1. Top Tab Bar (VS Code / Zed Style)
+    m_tabBar = new QTabBar(this);
+    m_tabBar->setObjectName(QStringLiteral("editorTabBar"));
+    m_tabBar->setTabsClosable(true);
+    m_tabBar->setMovable(true);
+    m_tabBar->setDocumentMode(true);
+    m_tabBar->setElideMode(Qt::ElideMiddle);
+    m_tabBar->setUsesScrollButtons(true);
+    m_tabBar->setContextMenuPolicy(Qt::CustomContextMenu);
+    m_tabBar->installEventFilter(this);
+
+    connect(m_tabBar, &QTabBar::tabCloseRequested, this, &EditorPane::closeTab);
+    connect(m_tabBar, &QTabBar::currentChanged, this, &EditorPane::onTabCurrentChanged);
+    connect(m_tabBar, &QTabBar::tabMoved, this, [this](int from, int to) {
+        if (from >= 0 && from < m_tabs.size() && to >= 0 && to < m_tabs.size()) {
+            m_tabs.move(from, to);
+        }
+    });
+    connect(m_tabBar, &QTabBar::customContextMenuRequested, this, &EditorPane::onTabBarContextMenuRequested);
+
+    mainLayout->addWidget(m_tabBar);
+
+    // 2. Breadcrumb Row (Directly below tab bar)
     m_breadcrumbBar = new QWidget(this);
-    m_breadcrumbBar->setFixedHeight(26);
+    m_breadcrumbBar->setFixedHeight(24);
     m_breadcrumbBar->setObjectName(QStringLiteral("editorHeader"));
 
     auto* breadcrumbLayout = new QHBoxLayout(m_breadcrumbBar);
@@ -50,31 +71,11 @@ void EditorPane::setupUi() {
     breadcrumbLayout->addStretch();
     mainLayout->addWidget(m_breadcrumbBar);
 
-    // 2. Tab Widget
-    m_tabWidget = new QTabWidget(this);
-    m_tabWidget->setObjectName(QStringLiteral("editorTabWidget"));
-    m_tabWidget->setTabsClosable(true);
-    m_tabWidget->setMovable(true);
-    m_tabWidget->setDocumentMode(true);
-    m_tabWidget->setElideMode(Qt::ElideMiddle);
-    m_tabWidget->setUsesScrollButtons(true);
+    // 3. Central Stack (Holds tab content widgets + empty state placeholder)
+    m_stack = new QStackedWidget(this);
+    m_stack->setObjectName(QStringLiteral("editorStack"));
 
-    auto* bar = m_tabWidget->tabBar();
-    bar->installEventFilter(this);
-    bar->setContextMenuPolicy(Qt::CustomContextMenu);
-
-    connect(m_tabWidget, &QTabWidget::tabCloseRequested, this, &EditorPane::closeTab);
-    connect(m_tabWidget, &QTabWidget::currentChanged, this, &EditorPane::onTabCurrentChanged);
-    connect(bar, &QTabBar::tabMoved, this, [this](int from, int to) {
-        if (from >= 0 && from < m_tabs.size() && to >= 0 && to < m_tabs.size()) {
-            m_tabs.move(from, to);
-        }
-    });
-    connect(bar, &QTabBar::customContextMenuRequested, this, &EditorPane::onTabBarContextMenuRequested);
-
-    mainLayout->addWidget(m_tabWidget);
-
-    // 3. Empty State Placeholder (Visible when no tabs open)
+    // Empty State Placeholder
     m_emptyPlaceholder = new QWidget(this);
     m_emptyPlaceholder->setObjectName(QStringLiteral("editorEmptyPlaceholder"));
 
@@ -103,17 +104,19 @@ void EditorPane::setupUi() {
     emptyLayout->addWidget(lblHint);
 
     emptyLayout->addStretch();
-    mainLayout->addWidget(m_emptyPlaceholder);
+    m_stack->addWidget(m_emptyPlaceholder);
+
+    mainLayout->addWidget(m_stack, 1);
 
     updatePlaceholderVisibility();
 }
 
 bool EditorPane::eventFilter(QObject* watched, QEvent* event) {
-    if (watched == m_tabWidget->tabBar()) {
+    if (watched == m_tabBar) {
         if (event->type() == QEvent::MouseButtonRelease) {
             auto* me = static_cast<QMouseEvent*>(event);
             if (me->button() == Qt::MiddleButton) {
-                int tabIdx = m_tabWidget->tabBar()->tabAt(me->pos());
+                int tabIdx = m_tabBar->tabAt(me->pos());
                 if (tabIdx >= 0) {
                     closeTab(tabIdx);
                     return true;
@@ -122,7 +125,7 @@ bool EditorPane::eventFilter(QObject* watched, QEvent* event) {
         } else if (event->type() == QEvent::MouseButtonDblClick) {
             auto* me = static_cast<QMouseEvent*>(event);
             if (me->button() == Qt::LeftButton) {
-                int tabIdx = m_tabWidget->tabBar()->tabAt(me->pos());
+                int tabIdx = m_tabBar->tabAt(me->pos());
                 if (tabIdx < 0) {
                     emit newFileRequested();
                     return true;
@@ -135,9 +138,17 @@ bool EditorPane::eventFilter(QObject* watched, QEvent* event) {
 
 void EditorPane::updatePlaceholderVisibility() {
     bool hasTabs = !m_tabs.isEmpty();
-    m_tabWidget->setVisible(hasTabs);
-    m_emptyPlaceholder->setVisible(!hasTabs);
+    m_tabBar->setVisible(hasTabs);
     m_breadcrumbBar->setVisible(hasTabs);
+
+    if (hasTabs) {
+        int idx = m_tabBar->currentIndex();
+        if (idx >= 0 && idx < m_tabs.size() && m_tabs[idx].widget) {
+            m_stack->setCurrentWidget(m_tabs[idx].widget);
+        }
+    } else {
+        m_stack->setCurrentWidget(m_emptyPlaceholder);
+    }
 }
 
 void EditorPane::setProjectRoot(const QString& root) {
@@ -182,8 +193,8 @@ void EditorPane::updateTabDisplay(int index) {
     if (tab.isModified) {
         title += QStringLiteral("  ●");
     }
-    m_tabWidget->setTabText(index, title);
-    m_tabWidget->setTabToolTip(index, tab.filePath);
+    m_tabBar->setTabText(index, title);
+    m_tabBar->setTabToolTip(index, tab.filePath);
 }
 
 bool EditorPane::openFile(const QString& fullPath, const QString& projectRoot) {
@@ -192,7 +203,7 @@ bool EditorPane::openFile(const QString& fullPath, const QString& projectRoot) {
     // Check if already open
     for (int i = 0; i < m_tabs.size(); ++i) {
         if (QFileInfo(m_tabs[i].filePath) == QFileInfo(fullPath)) {
-            m_tabWidget->setCurrentIndex(i);
+            m_tabBar->setCurrentIndex(i);
             return true;
         }
     }
@@ -272,9 +283,10 @@ bool EditorPane::openText(const QString& fullPath, const QString& projectRoot) {
     tab.editor = editor;
     tab.isModified = false;
 
-    int newIdx = m_tabWidget->addTab(editor, getFileIcon(fullPath), tab.fileName);
+    m_stack->addWidget(editor);
+    int newIdx = m_tabBar->addTab(getFileIcon(fullPath), tab.fileName);
     m_tabs.append(tab);
-    m_tabWidget->setCurrentIndex(newIdx);
+    m_tabBar->setCurrentIndex(newIdx);
 
     updatePlaceholderVisibility();
     updateActiveTabInfo();
@@ -297,9 +309,10 @@ bool EditorPane::openImage(const QString& fullPath, const QString& projectRoot) 
     tab.imageViewer = viewer;
     tab.isModified = false;
 
-    int newIdx = m_tabWidget->addTab(viewer, QIcon(QStringLiteral(":/icons/file-image.svg")), tab.fileName);
+    m_stack->addWidget(viewer);
+    int newIdx = m_tabBar->addTab(QIcon(QStringLiteral(":/icons/file-image.svg")), tab.fileName);
     m_tabs.append(tab);
-    m_tabWidget->setCurrentIndex(newIdx);
+    m_tabBar->setCurrentIndex(newIdx);
 
     updatePlaceholderVisibility();
     updateActiveTabInfo();
@@ -308,22 +321,23 @@ bool EditorPane::openImage(const QString& fullPath, const QString& projectRoot) 
 
 bool EditorPane::openPdf(const QString& fullPath, const QString& projectRoot) {
     Q_UNUSED(projectRoot);
-    auto* preview = new PdfPreviewWidget(this);
-    preview->loadPdf(fullPath);
-    connect(preview, &PdfPreviewWidget::syncBackwardRequested, this, &EditorPane::syncBackwardRequested);
-    connect(preview, &PdfPreviewWidget::refreshRequested, this, &EditorPane::compileRequested);
+    auto* pdfViewer = new PdfPreviewWidget(this);
+    pdfViewer->loadPdf(fullPath);
+
+    connect(pdfViewer, &PdfPreviewWidget::syncBackwardRequested, this, &EditorPane::syncBackwardRequested);
 
     EditorTabItem tab;
     tab.filePath = fullPath;
     tab.fileName = QFileInfo(fullPath).fileName();
     tab.type = TabContentType::Pdf;
-    tab.widget = preview;
-    tab.pdfPreview = preview;
+    tab.widget = pdfViewer;
+    tab.pdfPreview = pdfViewer;
     tab.isModified = false;
 
-    int newIdx = m_tabWidget->addTab(preview, QIcon(QStringLiteral(":/icons/file-pdf.svg")), tab.fileName);
+    m_stack->addWidget(pdfViewer);
+    int newIdx = m_tabBar->addTab(QIcon(QStringLiteral(":/icons/file-pdf.svg")), tab.fileName);
     m_tabs.append(tab);
-    m_tabWidget->setCurrentIndex(newIdx);
+    m_tabBar->setCurrentIndex(newIdx);
 
     updatePlaceholderVisibility();
     updateActiveTabInfo();
@@ -334,68 +348,90 @@ bool EditorPane::closeTab(int index) {
     if (index < 0 || index >= m_tabs.size()) return false;
 
     const auto& tab = m_tabs[index];
-    if (tab.isModified && tab.editor) {
-        auto res = QMessageBox::question(
-            this,
-            QStringLiteral("Save Changes?"),
-            QStringLiteral("Do you want to save the changes made to '%1' before closing?").arg(tab.fileName),
-            QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel,
-            QMessageBox::Save
-        );
-        if (res == QMessageBox::Save) {
+
+    // Check if unsaved
+    if (tab.type == TabContentType::Text && tab.editor && tab.isModified) {
+        QMessageBox msgBox(this);
+        msgBox.setWindowTitle(QStringLiteral("Unsaved Changes"));
+        msgBox.setText(QStringLiteral("Do you want to save changes to \"%1\"?").arg(tab.fileName));
+        msgBox.setInformativeText(QStringLiteral("Your changes will be lost if you don't save them."));
+        msgBox.setStandardButtons(QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
+        msgBox.setDefaultButton(QMessageBox::Save);
+        int ret = msgBox.exec();
+
+        if (ret == QMessageBox::Save) {
             saveFile(index);
-        } else if (res == QMessageBox::Cancel) {
+        } else if (ret == QMessageBox::Cancel) {
             return false;
         }
     }
 
-    QWidget* w = m_tabWidget->widget(index);
-    m_tabWidget->removeTab(index);
+    QWidget* w = tab.widget;
     m_tabs.removeAt(index);
-    delete w;
+    m_tabBar->removeTab(index);
+
+    if (w) {
+        m_stack->removeWidget(w);
+        w->deleteLater();
+    }
 
     updatePlaceholderVisibility();
     updateActiveTabInfo();
+
+    if (m_tabs.isEmpty()) {
+        emit currentFileChanged(QString());
+    } else {
+        int cur = m_tabBar->currentIndex();
+        if (cur >= 0 && cur < m_tabs.size()) {
+            emit currentFileChanged(m_tabs[cur].filePath);
+            if (m_tabs[cur].editor) {
+                emit cursorInfoChanged(m_tabs[cur].editor->currentLineNumber(), m_tabs[cur].editor->currentColumnNumber());
+            }
+        }
+    }
     return true;
 }
 
 bool EditorPane::closeCurrentTab() {
-    return closeTab(m_tabWidget->currentIndex());
+    return closeTab(m_tabBar ? m_tabBar->currentIndex() : -1);
 }
 
 void EditorPane::closeOtherTabs(int keepIndex) {
-    for (int i = m_tabs.size() - 1; i >= 0; --i) {
-        if (i != keepIndex) {
-            if (!closeTab(i)) return;
-            if (i < keepIndex) keepIndex--;
-        }
+    if (keepIndex < 0 || keepIndex >= m_tabs.size()) return;
+
+    // Close tabs to right
+    for (int i = m_tabs.size() - 1; i > keepIndex; --i) {
+        if (!closeTab(i)) return;
+    }
+    // Close tabs to left
+    for (int i = keepIndex - 1; i >= 0; --i) {
+        if (!closeTab(i)) return;
     }
 }
 
 void EditorPane::closeTabsToRight(int fromIndex) {
+    if (fromIndex < 0 || fromIndex >= m_tabs.size()) return;
     for (int i = m_tabs.size() - 1; i > fromIndex; --i) {
         if (!closeTab(i)) return;
     }
 }
 
 void EditorPane::closeAllTabs() {
-    for (int i = m_tabs.size() - 1; i >= 0; --i) {
-        if (!closeTab(i)) return;
+    while (!m_tabs.isEmpty()) {
+        if (!closeTab(m_tabs.size() - 1)) break;
     }
 }
 
 void EditorPane::nextTab() {
-    if (m_tabs.size() > 1) {
-        int next = (m_tabWidget->currentIndex() + 1) % m_tabs.size();
-        m_tabWidget->setCurrentIndex(next);
-    }
+    if (m_tabs.size() <= 1) return;
+    int next = (m_tabBar->currentIndex() + 1) % m_tabs.size();
+    m_tabBar->setCurrentIndex(next);
 }
 
 void EditorPane::prevTab() {
-    if (m_tabs.size() > 1) {
-        int prev = (m_tabWidget->currentIndex() - 1 + m_tabs.size()) % m_tabs.size();
-        m_tabWidget->setCurrentIndex(prev);
-    }
+    if (m_tabs.size() <= 1) return;
+    int prev = (m_tabBar->currentIndex() - 1 + m_tabs.size()) % m_tabs.size();
+    m_tabBar->setCurrentIndex(prev);
 }
 
 bool EditorPane::saveFile(int index) {
@@ -419,21 +455,19 @@ bool EditorPane::saveFile(int index) {
 }
 
 bool EditorPane::saveCurrentFile() {
-    return saveFile(m_tabWidget->currentIndex());
+    return saveFile(m_tabBar ? m_tabBar->currentIndex() : -1);
 }
 
 bool EditorPane::saveAllFiles() {
     bool ok = true;
     for (int i = 0; i < m_tabs.size(); ++i) {
-        if (m_tabs[i].isModified) {
-            if (!saveFile(i)) ok = false;
-        }
+        if (!saveFile(i)) ok = false;
     }
     return ok;
 }
 
 CodeEditor* EditorPane::currentEditor() const {
-    int idx = m_tabWidget ? m_tabWidget->currentIndex() : -1;
+    int idx = m_tabBar ? m_tabBar->currentIndex() : -1;
     if (idx >= 0 && idx < m_tabs.size()) {
         return m_tabs[idx].editor;
     }
@@ -441,7 +475,7 @@ CodeEditor* EditorPane::currentEditor() const {
 }
 
 ImageViewerWidget* EditorPane::imageViewer() const {
-    int idx = m_tabWidget ? m_tabWidget->currentIndex() : -1;
+    int idx = m_tabBar ? m_tabBar->currentIndex() : -1;
     if (idx >= 0 && idx < m_tabs.size()) {
         return m_tabs[idx].imageViewer;
     }
@@ -449,7 +483,7 @@ ImageViewerWidget* EditorPane::imageViewer() const {
 }
 
 PdfPreviewWidget* EditorPane::pdfPreview() const {
-    int idx = m_tabWidget ? m_tabWidget->currentIndex() : -1;
+    int idx = m_tabBar ? m_tabBar->currentIndex() : -1;
     if (idx >= 0 && idx < m_tabs.size()) {
         return m_tabs[idx].pdfPreview;
     }
@@ -457,7 +491,7 @@ PdfPreviewWidget* EditorPane::pdfPreview() const {
 }
 
 QString EditorPane::currentFilePath() const {
-    int idx = m_tabWidget ? m_tabWidget->currentIndex() : -1;
+    int idx = m_tabBar ? m_tabBar->currentIndex() : -1;
     if (idx >= 0 && idx < m_tabs.size()) {
         return m_tabs[idx].filePath;
     }
@@ -479,7 +513,7 @@ bool EditorPane::isModifiedAt(int index) const {
 }
 
 bool EditorPane::isPdf() const {
-    int idx = m_tabWidget ? m_tabWidget->currentIndex() : -1;
+    int idx = m_tabBar ? m_tabBar->currentIndex() : -1;
     if (idx >= 0 && idx < m_tabs.size()) {
         return m_tabs[idx].type == TabContentType::Pdf;
     }
@@ -487,7 +521,7 @@ bool EditorPane::isPdf() const {
 }
 
 bool EditorPane::isImage() const {
-    int idx = m_tabWidget ? m_tabWidget->currentIndex() : -1;
+    int idx = m_tabBar ? m_tabBar->currentIndex() : -1;
     if (idx >= 0 && idx < m_tabs.size()) {
         return m_tabs[idx].type == TabContentType::Image;
     }
@@ -495,18 +529,23 @@ bool EditorPane::isImage() const {
 }
 
 void EditorPane::onTabCurrentChanged(int index) {
-    updateActiveTabInfo();
-    if (index >= 0 && index < m_tabs.size()) {
+    if (index >= 0 && index < m_tabs.size() && m_tabs[index].widget) {
+        m_stack->setCurrentWidget(m_tabs[index].widget);
+        updateActiveTabInfo();
         emit currentFileChanged(m_tabs[index].filePath);
         if (m_tabs[index].editor) {
             emit cursorInfoChanged(m_tabs[index].editor->currentLineNumber(), m_tabs[index].editor->currentColumnNumber());
             m_tabs[index].editor->setFocus();
         }
+    } else {
+        m_stack->setCurrentWidget(m_emptyPlaceholder);
+        updateActiveTabInfo();
+        emit currentFileChanged(QString());
     }
 }
 
 void EditorPane::updateActiveTabInfo() {
-    int idx = m_tabWidget->currentIndex();
+    int idx = m_tabBar->currentIndex();
     if (idx >= 0 && idx < m_tabs.size()) {
         const auto& tab = m_tabs[idx];
         m_fileIcon->setPixmap(getFileIcon(tab.filePath).pixmap(14, 14));
@@ -519,62 +558,67 @@ void EditorPane::updateActiveTabInfo() {
 }
 
 void EditorPane::onTabBarContextMenuRequested(const QPoint& pos) {
-    int tabIdx = m_tabWidget->tabBar()->tabAt(pos);
+    int tabIdx = m_tabBar->tabAt(pos);
     if (tabIdx < 0 || tabIdx >= m_tabs.size()) return;
 
-    QMenu menu(this);
-    auto* actClose = menu.addAction(QStringLiteral("Close\tCtrl+W"));
-    auto* actCloseOthers = menu.addAction(QStringLiteral("Close Others"));
-    auto* actCloseRight = menu.addAction(QStringLiteral("Close to the Right"));
-    auto* actCloseAll = menu.addAction(QStringLiteral("Close All\tCtrl+Shift+W"));
-    menu.addSeparator();
-    auto* actCopyRel = menu.addAction(QStringLiteral("Copy Relative Path"));
-    auto* actCopyFull = menu.addAction(QStringLiteral("Copy Full Path"));
-    menu.addSeparator();
-    auto* actReveal = menu.addAction(QIcon(QStringLiteral(":/icons/external.svg")), QStringLiteral("Reveal in File Explorer"));
+    const auto& tab = m_tabs[tabIdx];
 
-    QAction* selected = menu.exec(m_tabWidget->tabBar()->mapToGlobal(pos));
-    if (selected == actClose) {
-        closeTab(tabIdx);
-    } else if (selected == actCloseOthers) {
-        closeOtherTabs(tabIdx);
-    } else if (selected == actCloseRight) {
-        closeTabsToRight(tabIdx);
-    } else if (selected == actCloseAll) {
-        closeAllTabs();
-    } else if (selected == actCopyRel) {
-        QString rel = QDir(m_projectRoot).relativeFilePath(m_tabs[tabIdx].filePath);
+    QMenu menu(this);
+    menu.setObjectName(QStringLiteral("tabContextMenu"));
+
+    auto* actClose = menu.addAction(QStringLiteral("Close"));
+    actClose->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_W));
+    connect(actClose, &QAction::triggered, this, [this, tabIdx]() { closeTab(tabIdx); });
+
+    auto* actCloseOthers = menu.addAction(QStringLiteral("Close Others"));
+    connect(actCloseOthers, &QAction::triggered, this, [this, tabIdx]() { closeOtherTabs(tabIdx); });
+
+    auto* actCloseRight = menu.addAction(QStringLiteral("Close to the Right"));
+    connect(actCloseRight, &QAction::triggered, this, [this, tabIdx]() { closeTabsToRight(tabIdx); });
+
+    auto* actCloseAll = menu.addAction(QStringLiteral("Close All"));
+    connect(actCloseAll, &QAction::triggered, this, &EditorPane::closeAllTabs);
+
+    menu.addSeparator();
+
+    auto* actCopyRel = menu.addAction(QStringLiteral("Copy Relative Path"));
+    connect(actCopyRel, &QAction::triggered, this, [this, tab]() {
+        QString rel = m_projectRoot.isEmpty() ? tab.fileName : QDir(m_projectRoot).relativeFilePath(tab.filePath);
         QGuiApplication::clipboard()->setText(rel);
-    } else if (selected == actCopyFull) {
-        QGuiApplication::clipboard()->setText(m_tabs[tabIdx].filePath);
-    } else if (selected == actReveal) {
-        QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(m_tabs[tabIdx].filePath).absolutePath()));
-    }
+    });
+
+    auto* actCopyFull = menu.addAction(QStringLiteral("Copy Full Path"));
+    connect(actCopyFull, &QAction::triggered, this, [tab]() {
+        QGuiApplication::clipboard()->setText(tab.filePath);
+    });
+
+    menu.addSeparator();
+
+    auto* actReveal = menu.addAction(QIcon(QStringLiteral(":/icons/external.svg")), QStringLiteral("Reveal in File Explorer"));
+    connect(actReveal, &QAction::triggered, this, [tab]() {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(tab.filePath).absolutePath()));
+    });
+
+    menu.exec(m_tabBar->mapToGlobal(pos));
 }
 
 void EditorPane::showEditor() {
-    for (int i = 0; i < m_tabs.size(); ++i) {
-        if (m_tabs[i].type == TabContentType::Text) {
-            m_tabWidget->setCurrentIndex(i);
-            return;
-        }
+    int idx = m_tabBar->currentIndex();
+    if (idx >= 0 && idx < m_tabs.size() && m_tabs[idx].editor) {
+        m_stack->setCurrentWidget(m_tabs[idx].editor);
     }
 }
 
 void EditorPane::showVisualPdf() {
-    for (int i = 0; i < m_tabs.size(); ++i) {
-        if (m_tabs[i].type == TabContentType::Pdf) {
-            m_tabWidget->setCurrentIndex(i);
-            return;
-        }
+    int idx = m_tabBar->currentIndex();
+    if (idx >= 0 && idx < m_tabs.size() && m_tabs[idx].pdfPreview) {
+        m_stack->setCurrentWidget(m_tabs[idx].pdfPreview);
     }
 }
 
 void EditorPane::showImageViewer() {
-    for (int i = 0; i < m_tabs.size(); ++i) {
-        if (m_tabs[i].type == TabContentType::Image) {
-            m_tabWidget->setCurrentIndex(i);
-            return;
-        }
+    int idx = m_tabBar->currentIndex();
+    if (idx >= 0 && idx < m_tabs.size() && m_tabs[idx].imageViewer) {
+        m_stack->setCurrentWidget(m_tabs[idx].imageViewer);
     }
 }

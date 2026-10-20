@@ -237,47 +237,38 @@ QLabel#editorBreadcrumb {
     font-weight: 400;
 }
 
-/* --- Multi-Tab Editor Workspace --- */
-QTabWidget#editorTabWidget {
-    background-color: #0d0d0f;
-    border: none;
-}
-
-QTabWidget#editorTabWidget::pane {
-    border: none;
-    background-color: #0d0d0f;
-    top: 0px;
-}
-
-QTabWidget#editorTabWidget > QTabBar {
+/* --- Multi-Tab Editor Workspace (VS Code / Zed Style) --- */
+QTabBar#editorTabBar {
     background-color: #121215;
     border-bottom: 1px solid #1c1c22;
+    min-height: 35px;
+    max-height: 35px;
 }
 
-QTabWidget#editorTabWidget QTabBar::tab {
+QTabBar#editorTabBar::tab {
     background-color: #121215;
     color: #8B949E;
     border: none;
     border-right: 1px solid #1c1c22;
     border-top: 2px solid transparent;
-    padding: 6px 12px;
+    padding: 6px 14px 6px 12px;
     font-family: "Segoe WPC", "Segoe UI", sans-serif;
     font-size: 12px;
-    min-height: 20px;
+    min-height: 22px;
 }
 
-QTabWidget#editorTabWidget QTabBar::tab:hover:!selected {
-    background-color: #16161b;
+QTabBar#editorTabBar::tab:hover:!selected {
+    background-color: #18181e;
     color: #F0F3F6;
 }
 
-QTabWidget#editorTabWidget QTabBar::tab:selected {
+QTabBar#editorTabBar::tab:selected {
     background-color: #0d0d0f;
     color: #FFFFFF;
     border-top: 2px solid #FFC799;
 }
 
-QTabWidget#editorTabWidget QTabBar::close-button {
+QTabBar#editorTabBar::close-button {
     image: url(:/icons/x.svg);
     subcontrol-position: right;
     subcontrol-origin: padding;
@@ -287,18 +278,18 @@ QTabWidget#editorTabWidget QTabBar::close-button {
     height: 12px;
 }
 
-QTabWidget#editorTabWidget QTabBar::close-button:hover {
+QTabBar#editorTabBar::close-button:hover {
     background-color: #2b2b36;
 }
 
-QTabWidget#editorTabWidget QTabBar QToolButton {
+QTabBar#editorTabBar QToolButton {
     background-color: #121215;
     border: 1px solid #1c1c22;
     color: #8B949E;
     border-radius: 2px;
 }
 
-QTabWidget#editorTabWidget QTabBar QToolButton:hover {
+QTabBar#editorTabBar QToolButton:hover {
     background-color: #1e1e24;
     color: #FFFFFF;
 }
@@ -321,84 +312,15 @@ QLabel#emptyStateHint {
     line-height: 1.6;
 }
 
-/* --- Inner Dock Workspace & Native Docking System --- */
-QMainWindow#dockWorkspace {
+/* Detached PDF Placeholder in Main Splitter */
+QWidget#detachedPlaceholder {
     background-color: #0d0d0f;
-    border: none;
+    border-left: 1px solid #1c1c22;
 }
 
-QMainWindow#dockWorkspace::separator {
-    background-color: #1a1a20;
-    width: 3px;
-    height: 3px;
-}
-
-QMainWindow#dockWorkspace::separator:hover {
-    background-color: #FFC799;
-}
-
-QDockWidget {
-    background-color: #121215;
-    color: #F0F3F6;
-    border: 1px solid #1c1c22;
-    titlebar-close-icon: url(:/icons/x.svg);
-}
-
-QDockWidget::title {
-    text-align: left;
-    background-color: #121215;
-    padding: 4px 8px;
-    border-bottom: 1px solid #1c1c22;
-}
-
-/* Custom Dock Title Bar */
-QWidget#dockTitleBar {
-    background-color: #121215;
-    border-bottom: 1px solid #1c1c22;
-}
-
-QLabel#dockTitleText {
-    color: #8B949E;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.6px;
-}
-
-QPushButton#dockBarBtn, QPushButton#dockBarCloseBtn {
-    background-color: transparent;
-    border: none;
-    border-radius: 2px;
-    padding: 2px;
-}
-
-QPushButton#dockBarBtn:hover {
-    background-color: #202028;
-}
-
-QPushButton#dockBarCloseBtn:hover {
-    background-color: #E81123;
-}
-
-/* Tabified Docks (Qt tab bar for tabified QDockWidgets) */
-QMainWindow#dockWorkspace > QTabBar::tab {
-    background-color: #121215;
-    color: #8B949E;
-    border: 1px solid #1c1c22;
-    border-bottom: none;
-    padding: 4px 10px;
-    font-size: 11px;
-    font-weight: 500;
-}
-
-QMainWindow#dockWorkspace > QTabBar::tab:selected {
-    background-color: #18181c;
-    color: #FFC799;
-    border-top: 2px solid #FFC799;
-}
-
-QMainWindow#dockWorkspace > QTabBar::tab:hover:!selected {
-    background-color: #16161b;
-    color: #F0F3F6;
+/* Floating Detached PDF Preview Window */
+QWidget#floatingPdfWindow {
+    background-color: #0d0d0f;
 }
 
 /* --- Bottom Status Bar (VS Code Style) --- */

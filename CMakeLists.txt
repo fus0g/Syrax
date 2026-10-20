@@ -55,8 +55,6 @@ set(SOURCES
     src/widgets/BottomStatusBar.cpp
     src/widgets/DiagnosticsDrawer.h
     src/widgets/DiagnosticsDrawer.cpp
-    src/widgets/DockTitleBarWidget.h
-    src/widgets/DockTitleBarWidget.cpp
     src/dialogs/TemplatesDialog.h
     src/dialogs/TemplatesDialog.cpp
     resources/resources.qrc

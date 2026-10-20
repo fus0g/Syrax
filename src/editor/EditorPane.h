@@ -1,7 +1,8 @@
 #pragma once
 
 #include <QWidget>
-#include <QTabWidget>
+#include <QTabBar>
+#include <QStackedWidget>
 #include <QLabel>
 #include <QList>
 #include <QIcon>
@@ -62,7 +63,7 @@ public:
     QString currentFilePath() const;
     bool hasOpenFiles() const { return !m_tabs.isEmpty(); }
     int tabCount() const { return m_tabs.size(); }
-    int currentTabIndex() const { return m_tabWidget ? m_tabWidget->currentIndex() : -1; }
+    int currentTabIndex() const { return m_tabBar ? m_tabBar->currentIndex() : -1; }
     QString filePathAt(int index) const;
     bool isModifiedAt(int index) const;
 
@@ -105,14 +106,14 @@ private:
     void updateTabDisplay(int index);
     QIcon getFileIcon(const QString& filePath) const;
 
-    QTabWidget* m_tabWidget = nullptr;
-    QWidget* m_emptyPlaceholder = nullptr;
-    QList<EditorTabItem> m_tabs;
-
-    // Breadcrumb bar
+    QTabBar* m_tabBar = nullptr;
     QWidget* m_breadcrumbBar = nullptr;
     QLabel* m_fileIcon = nullptr;
     QLabel* m_breadcrumb = nullptr;
+
+    QStackedWidget* m_stack = nullptr;
+    QWidget* m_emptyPlaceholder = nullptr;
+    QList<EditorTabItem> m_tabs;
 
     QString m_projectRoot;
     QString m_cachedBibContent;

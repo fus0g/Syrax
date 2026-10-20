@@ -26,10 +26,13 @@ public:
     PdfOverlayWidget* overlay() const { return m_overlay; }
 
     bool exportAnnotatedPdf(const QString& outputPath);
+    void setDetached(bool detached);
+    bool isDetached() const { return m_isDetached; }
 
 signals:
     void syncBackwardRequested(int page, double x, double y);
     void refreshRequested();
+    void detachRequested();
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -91,6 +94,9 @@ private:
     QPushButton* m_btnSearch = nullptr;
     QPushButton* m_btnRotate = nullptr;
     QPushButton* m_btnPageMode = nullptr;
+    QPushButton* m_btnPopOut = nullptr;
+
+    bool m_isDetached = false;
 
     QString m_pdfPath;
     double m_zoomFactor = 1.0;

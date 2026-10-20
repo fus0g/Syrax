@@ -323,6 +323,16 @@ void PdfPreviewWidget::setupUi() {
     });
     barLayout->addWidget(btnExternal);
 
+    // Detach / Dock Floating Window (Multi-Monitor Support)
+    m_btnPopOut = new QPushButton(m_floatingBar);
+    m_btnPopOut->setIcon(QIcon(QStringLiteral(":/icons/external.svg")));
+    m_btnPopOut->setIconSize(QSize(13, 13));
+    m_btnPopOut->setFixedSize(24, 24);
+    m_btnPopOut->setToolTip(QStringLiteral("Detach to Floating Window (Dual Monitor Support)"));
+    m_btnPopOut->setObjectName(QStringLiteral("pdfBtn"));
+    connect(m_btnPopOut, &QPushButton::clicked, this, &PdfPreviewWidget::detachRequested);
+    barLayout->addWidget(m_btnPopOut);
+
     // 2. Floating Search Bar
     m_searchBar = new QWidget(this);
     m_searchBar->setObjectName(QStringLiteral("pdfSearchBar"));
@@ -774,4 +784,17 @@ void PdfPreviewWidget::highlightSyncLocation(const SyncLocation& loc) {
 
 bool PdfPreviewWidget::eventFilter(QObject* watched, QEvent* event) {
     return QWidget::eventFilter(watched, event);
+}
+
+void PdfPreviewWidget::setDetached(bool detached) {
+    m_isDetached = detached;
+    if (m_btnPopOut) {
+        if (detached) {
+            m_btnPopOut->setIcon(QIcon(QStringLiteral(":/icons/window-restore.svg")));
+            m_btnPopOut->setToolTip(QStringLiteral("Dock back into Main Window"));
+        } else {
+            m_btnPopOut->setIcon(QIcon(QStringLiteral(":/icons/external.svg")));
+            m_btnPopOut->setToolTip(QStringLiteral("Detach to Floating Window (Dual Monitor Support)"));
+        }
+    }
 }
