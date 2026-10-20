@@ -1,0 +1,33 @@
+<RCC>
+    <qresource prefix="/">
+        <file>syrax.qss</file>
+        <file>icons/sparkle.svg</file>
+        <file>icons/play.svg</file>
+        <file>icons/folder.svg</file>
+        <file>icons/folder-open.svg</file>
+        <file>icons/refresh.svg</file>
+        <file>icons/templates.svg</file>
+        <file>icons/clock.svg</file>
+        <file>icons/check-circle.svg</file>
+        <file>icons/alert-circle.svg</file>
+        <file>icons/alert-triangle.svg</file>
+        <file>icons/zoom-in.svg</file>
+        <file>icons/zoom-out.svg</file>
+        <file>icons/fit-width.svg</file>
+        <file>icons/fit-page.svg</file>
+        <file>icons/external.svg</file>
+        <file>icons/chevron-down.svg</file>
+        <file>icons/chevron-up.svg</file>
+        <file>icons/chevron-right.svg</file>
+        <file>icons/plus.svg</file>
+        <file>icons/file-tex.svg</file>
+        <file>icons/file-bib.svg</file>
+        <file>icons/file-pdf.svg</file>
+        <file>icons/file-image.svg</file>
+        <file>icons/file-generic.svg</file>
+        <file>icons/window-minimize.svg</file>
+        <file>icons/window-maximize.svg</file>
+        <file>icons/window-restore.svg</file>
+        <file>icons/window-close.svg</file>
+    </qresource>
+</RCC>

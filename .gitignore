@@ -1,0 +1,31 @@
+# Build output
+build/
+bin/tectonic.exe.tmp
+*.exe.manifest
+
+# CMake & Ninja
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+build.ninja
+.ninja_deps
+.ninja_log
+CMakeUserPresets.json
+
+# Visual Studio & IDEs
+.vs/
+.vscode/
+*.user
+*.suo
+*.sln.docstates
+*.db
+*.opendb
+
+# Windows System Files
+Thumbs.db
+desktop.ini
+
+# Output LaTeX intermediate files if generated outside cache
+*.aux
+*.out
+*.synctex(busy)
