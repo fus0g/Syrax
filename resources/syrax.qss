@@ -324,7 +324,7 @@ QPdfView#pdfView {
 QWidget#pdfFloatingBar {
     background-color: rgba(18, 18, 22, 0.94);
     border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 3px;
+    border-radius: 4px;
 }
 
 QPushButton#pdfBtn {
@@ -337,6 +337,85 @@ QPushButton#pdfBtn:hover {
 }
 QPushButton#pdfBtn:pressed {
     background-color: rgba(255, 255, 255, 0.05);
+}
+
+QPushButton#pdfToolBtn {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    padding: 2px;
+}
+QPushButton#pdfToolBtn:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+QPushButton#pdfToolBtn[active="true"] {
+    background-color: rgba(255, 199, 153, 0.18);
+    border: 1px solid #FFC799;
+}
+
+QPushButton#pdfTextBtn {
+    background-color: rgba(255, 255, 255, 0.06);
+    color: #C9D1D9;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 3px;
+    font-size: 11px;
+    font-family: "Segoe WPC", "Segoe UI", sans-serif;
+    padding: 2px 8px;
+}
+QPushButton#pdfTextBtn:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+    color: #FFFFFF;
+}
+
+QWidget#pdfSearchBar {
+    background-color: rgba(18, 18, 22, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 4px;
+}
+
+QLineEdit#pdfSearchInput {
+    background-color: #121216;
+    color: #F0F3F6;
+    border: 1px solid #2a2a34;
+    border-radius: 3px;
+    padding: 2px 6px;
+    font-size: 12px;
+    font-family: "Segoe WPC", "Segoe UI", sans-serif;
+}
+QLineEdit#pdfSearchInput:focus {
+    border: 1px solid #FFC799;
+}
+
+QPushButton#editorPdfToggleBtn {
+    font-size: 11px;
+    font-family: "Segoe WPC", "Segoe UI", sans-serif;
+    font-weight: 500;
+    padding: 2px 10px;
+    background: transparent;
+    color: #8C939E;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 3px;
+}
+QPushButton#editorPdfToggleBtn:hover {
+    background-color: rgba(255, 255, 255, 0.06);
+    color: #FFFFFF;
+}
+QPushButton#editorPdfToggleBtn[active="true"] {
+    background-color: rgba(255, 199, 153, 0.15);
+    color: #FFC799;
+    border: 1px solid #FFC799;
+}
+
+QPlainTextEdit#pdfStreamInspector {
+    background-color: #0b0c10;
+    color: #C9D1D9;
+    border: none;
+    padding: 10px 14px;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 12px;
+    line-height: 1.4;
+    selection-background-color: #264f78;
+    selection-color: #FFFFFF;
 }
 
 QLabel#pdfZoomLabel {

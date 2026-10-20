@@ -29,5 +29,13 @@
         <file>icons/window-maximize.svg</file>
         <file>icons/window-restore.svg</file>
         <file>icons/window-close.svg</file>
+        <file>icons/pointer.svg</file>
+        <file>icons/highlighter.svg</file>
+        <file>icons/pen.svg</file>
+        <file>icons/underline.svg</file>
+        <file>icons/note.svg</file>
+        <file>icons/eraser.svg</file>
+        <file>icons/search.svg</file>
+        <file>icons/rotate.svg</file>
     </qresource>
 </RCC>

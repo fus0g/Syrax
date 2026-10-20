@@ -43,6 +43,9 @@ MainWindow::MainWindow(const QString& initialPath, QWidget* parent)
 
     // Preview and Diagnostics
     connect(m_pdfPreview, &PdfPreviewWidget::syncBackwardRequested, this, &MainWindow::onSyncBackward);
+    connect(m_pdfPreview, &PdfPreviewWidget::refreshRequested, this, &MainWindow::onCompileRequested);
+    connect(m_editorPane->pdfPreview(), &PdfPreviewWidget::syncBackwardRequested, this, &MainWindow::onSyncBackward);
+    connect(m_editorPane->pdfPreview(), &PdfPreviewWidget::refreshRequested, this, &MainWindow::onCompileRequested);
     connect(m_diagnostics, &DiagnosticsDrawer::jumpToLine, editor, &CodeEditor::gotoLine);
 
     if (!initialPath.isEmpty()) {
@@ -293,27 +296,43 @@ void MainWindow::openFile(const QString& filePath) {
 
     saveCurrentFile();
 
+    QFileInfo fi(filePath);
+    QString ext = fi.suffix().toLower();
+
+    if (ext == QStringLiteral("pdf")) {
+        m_activeFilePath = filePath;
+        m_editorPane->openPdf(filePath, m_projectDir);
+        m_pdfPreview->loadPdf(filePath);
+        setWindowTitle(QStringLiteral("Syrax — %1 [PDF]").arg(fi.fileName()));
+        m_statusBar->setLanguageMode(QStringLiteral("PDF"));
+        m_statusBar->setCursorInfo(1, 1);
+        return;
+    }
+
     QFile file(filePath);
     if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
         m_activeFilePath = filePath;
         QString content = QString::fromUtf8(file.readAll());
 
+        m_editorPane->openText(filePath, m_projectDir);
         m_editorPane->editor()->blockSignals(true);
         m_editorPane->editor()->setPlainText(content);
         m_editorPane->editor()->document()->setModified(false);
         m_editorPane->editor()->blockSignals(false);
 
         m_editorPane->editor()->completer()->updateLabelsFromText(content);
-        m_editorPane->setFilePath(filePath, m_projectDir);
-        setWindowTitle(QStringLiteral("Syrax — %1").arg(QFileInfo(filePath).fileName()));
+        setWindowTitle(QStringLiteral("Syrax — %1").arg(fi.fileName()));
 
         // Trigger compilation
-        onCompileRequested();
+        if (ext == QStringLiteral("tex")) {
+            onCompileRequested();
+        }
     }
 }
 
 void MainWindow::saveCurrentFile() {
-    if (m_activeFilePath.isEmpty() || !m_editorPane->editor()->document()->isModified()) return;
+    if (m_activeFilePath.isEmpty() || m_activeFilePath.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive)) return;
+    if (!m_editorPane->editor()->document()->isModified()) return;
 
     QFile file(m_activeFilePath);
     if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -326,8 +345,24 @@ void MainWindow::saveCurrentFile() {
 void MainWindow::onCompileRequested() {
     if (m_activeFilePath.isEmpty()) return;
 
+    QString compileTarget = m_activeFilePath;
+    if (compileTarget.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive)) {
+        QString mainTex = m_projectDir + QStringLiteral("/main.tex");
+        if (QFile::exists(mainTex)) {
+            compileTarget = mainTex;
+        } else {
+            QDir dir(m_projectDir);
+            QStringList texFiles = dir.entryList({QStringLiteral("*.tex")}, QDir::Files, QDir::Name);
+            if (!texFiles.isEmpty()) {
+                compileTarget = dir.filePath(texFiles.first());
+            } else {
+                return;
+            }
+        }
+    }
+
     saveCurrentFile();
-    m_compiler->compile(m_activeFilePath, m_projectDir);
+    m_compiler->compile(compileTarget, m_projectDir);
 }
 
 void MainWindow::onSaveRequested() {
@@ -513,6 +548,9 @@ void MainWindow::onCompilationFinished(bool success,
 
     if (!pdfPath.isEmpty() && QFile::exists(pdfPath)) {
         m_pdfPreview->loadPdf(pdfPath);
+        if (m_editorPane->isPdf()) {
+            m_editorPane->openPdf(m_editorPane->currentFilePath(), m_projectDir);
+        }
     }
 }
 
