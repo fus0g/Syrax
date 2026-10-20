@@ -302,7 +302,6 @@ void MainWindow::openFile(const QString& filePath) {
     if (ext == QStringLiteral("pdf")) {
         m_activeFilePath = filePath;
         m_editorPane->openPdf(filePath, m_projectDir);
-        m_pdfPreview->loadPdf(filePath);
         setWindowTitle(QStringLiteral("Syrax — %1 [PDF]").arg(fi.fileName()));
         m_statusBar->setLanguageMode(QStringLiteral("PDF"));
         m_statusBar->setCursorInfo(1, 1);
@@ -548,7 +547,7 @@ void MainWindow::onCompilationFinished(bool success,
 
     if (!pdfPath.isEmpty() && QFile::exists(pdfPath)) {
         m_pdfPreview->loadPdf(pdfPath);
-        if (m_editorPane->isPdf()) {
+        if (m_editorPane->isPdf() && QFileInfo(m_editorPane->currentFilePath()) == QFileInfo(pdfPath)) {
             m_editorPane->openPdf(m_editorPane->currentFilePath(), m_projectDir);
         }
     }
