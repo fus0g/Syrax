@@ -179,27 +179,44 @@ QRectF PdfOverlayWidget::getPageRect(int pageIndex) const {
     int spacing = m_pdfView->pageSpacing();
     double vScroll = m_pdfView->verticalScrollBar() ? m_pdfView->verticalScrollBar()->value() : 0.0;
     double hScroll = m_pdfView->horizontalScrollBar() ? m_pdfView->horizontalScrollBar()->value() : 0.0;
-    double zoom = m_pdfView->zoomFactor() > 0 ? m_pdfView->zoomFactor() : 1.0;
+    int vpWidth = m_pdfView->viewport()->width();
+    int vpHeight = m_pdfView->viewport()->height();
+
+    QSizeF ptSize = m_document->pagePointSize(pageIndex);
+    if (ptSize.isEmpty()) return QRectF();
+
+    double totalScale = 1.0;
+    if (m_pdfView->zoomMode() == QPdfView::ZoomMode::FitToWidth) {
+        double availW = qMax(50.0, static_cast<double>(vpWidth - margins.left() - margins.right()));
+        totalScale = availW / ptSize.width();
+    } else if (m_pdfView->zoomMode() == QPdfView::ZoomMode::FitInView) {
+        double availW = qMax(50.0, static_cast<double>(vpWidth - margins.left() - margins.right()));
+        double availH = qMax(50.0, static_cast<double>(vpHeight - margins.top() - margins.bottom()));
+        totalScale = qMin(availW / ptSize.width(), availH / ptSize.height());
+    } else {
+        double screenDpiScale = (m_pdfView->logicalDpiY() > 0 ? m_pdfView->logicalDpiY() : 96.0) / 72.0;
+        double zoom = m_pdfView->zoomFactor() > 0 ? m_pdfView->zoomFactor() : 1.0;
+        totalScale = screenDpiScale * zoom;
+    }
+
+    double w = ptSize.width() * totalScale;
+    double h = ptSize.height() * totalScale;
+    double x = qMax(static_cast<double>(margins.left()), (vpWidth - w) / 2.0) - hScroll;
 
     if (m_pdfView->pageMode() == QPdfView::PageMode::SinglePage) {
         int curPage = m_pdfView->pageNavigator() ? m_pdfView->pageNavigator()->currentPage() : 0;
         if (pageIndex != curPage) return QRectF();
-        QSizeF pt = m_document->pagePointSize(pageIndex);
-        double w = pt.width() * zoom;
-        double h = pt.height() * zoom;
-        double x = qMax(static_cast<double>(margins.left()), (m_pdfView->viewport()->width() - w) / 2.0) - hScroll;
-        double y = qMax(static_cast<double>(margins.top()), (m_pdfView->viewport()->height() - h) / 2.0) - vScroll;
+        double y = qMax(static_cast<double>(margins.top()), (vpHeight - h) / 2.0) - vScroll;
         return QRectF(x, y, w, h);
     }
 
     double y = margins.top() - vScroll;
     for (int i = 0; i < pageIndex; ++i) {
-        y += (m_document->pagePointSize(i).height() * zoom) + spacing;
+        QSizeF prevPt = m_document->pagePointSize(i);
+        double prevH = prevPt.height() * totalScale;
+        y += prevH + spacing;
     }
-    QSizeF pt = m_document->pagePointSize(pageIndex);
-    double w = pt.width() * zoom;
-    double h = pt.height() * zoom;
-    double x = qMax(static_cast<double>(margins.left()), (m_pdfView->viewport()->width() - w) / 2.0) - hScroll;
+
     return QRectF(x, y, w, h);
 }
 
@@ -242,16 +259,25 @@ QRectF PdfOverlayWidget::toScreenRect(int pageIndex, const QRectF& normRect) con
 QPointF PdfOverlayWidget::toPagePoints(int pageIndex, const QPointF& screenPos) const {
     QRectF pageRect = getPageRect(pageIndex);
     if (pageRect.isEmpty()) return QPointF();
-    double zoom = m_pdfView->zoomFactor() > 0 ? m_pdfView->zoomFactor() : 1.0;
-    return QPointF((screenPos.x() - pageRect.left()) / zoom,
-                   (screenPos.y() - pageRect.top()) / zoom);
+    QSizeF ptSize = m_document->pagePointSize(pageIndex);
+    if (ptSize.isEmpty()) return QPointF();
+
+    double scaleX = pageRect.width() / ptSize.width();
+    double scaleY = pageRect.height() / ptSize.height();
+    return QPointF((screenPos.x() - pageRect.left()) / scaleX,
+                   (screenPos.y() - pageRect.top()) / scaleY);
 }
 
 QPointF PdfOverlayWidget::fromPagePoints(int pageIndex, const QPointF& pagePt) const {
     QRectF pageRect = getPageRect(pageIndex);
-    double zoom = m_pdfView->zoomFactor() > 0 ? m_pdfView->zoomFactor() : 1.0;
-    return QPointF(pageRect.left() + pagePt.x() * zoom,
-                   pageRect.top() + pagePt.y() * zoom);
+    if (pageRect.isEmpty()) return QPointF();
+    QSizeF ptSize = m_document->pagePointSize(pageIndex);
+    if (ptSize.isEmpty()) return QPointF();
+
+    double scaleX = pageRect.width() / ptSize.width();
+    double scaleY = pageRect.height() / ptSize.height();
+    return QPointF(pageRect.left() + pagePt.x() * scaleX,
+                   pageRect.top() + pagePt.y() * scaleY);
 }
 
 QPointF PdfOverlayWidget::snapToNearestText(int pageIndex, const QPointF& pagePt) const {
@@ -327,11 +353,15 @@ void PdfOverlayWidget::mousePressEvent(QMouseEvent* event) {
             // Ctrl + Click = Backward SyncTeX jump
             if (event->modifiers() & Qt::ControlModifier) {
                 QRectF pageRect = getPageRect(page);
-                double zoom = m_pdfView->zoomFactor() > 0 ? m_pdfView->zoomFactor() : 1.0;
-                double localX = (event->position().x() - pageRect.left()) / zoom;
-                double localY = (event->position().y() - pageRect.top()) / zoom;
-                emit syncBackwardRequested(page + 1, localX, localY);
-                return;
+                QSizeF ptSize = m_document->pagePointSize(page);
+                if (!pageRect.isEmpty() && !ptSize.isEmpty()) {
+                    double scaleX = pageRect.width() / ptSize.width();
+                    double scaleY = pageRect.height() / ptSize.height();
+                    double localX = (event->position().x() - pageRect.left()) / scaleX;
+                    double localY = (event->position().y() - pageRect.top()) / scaleY;
+                    emit syncBackwardRequested(page + 1, localX, localY);
+                    return;
+                }
             }
 
             // Eraser Tool
@@ -546,11 +576,15 @@ void PdfOverlayWidget::mouseDoubleClickEvent(QMouseEvent* event) {
             // Ctrl + Double Click -> SyncTeX jump
             if (event->modifiers() & Qt::ControlModifier) {
                 QRectF pageRect = getPageRect(page);
-                double zoom = m_pdfView->zoomFactor() > 0 ? m_pdfView->zoomFactor() : 1.0;
-                double localX = (event->position().x() - pageRect.left()) / zoom;
-                double localY = (event->position().y() - pageRect.top()) / zoom;
-                emit syncBackwardRequested(page + 1, localX, localY);
-                return;
+                QSizeF ptSize = m_document->pagePointSize(page);
+                if (!pageRect.isEmpty() && !ptSize.isEmpty()) {
+                    double scaleX = pageRect.width() / ptSize.width();
+                    double scaleY = pageRect.height() / ptSize.height();
+                    double localX = (event->position().x() - pageRect.left()) / scaleX;
+                    double localY = (event->position().y() - pageRect.top()) / scaleY;
+                    emit syncBackwardRequested(page + 1, localX, localY);
+                    return;
+                }
             }
 
             // Word Selection on Double Click
@@ -575,11 +609,15 @@ void PdfOverlayWidget::mouseDoubleClickEvent(QMouseEvent* event) {
 
                 // Double click in empty margin defaults to SyncTeX backward jump
                 QRectF pageRect = getPageRect(page);
-                double zoom = m_pdfView->zoomFactor() > 0 ? m_pdfView->zoomFactor() : 1.0;
-                double localX = (event->position().x() - pageRect.left()) / zoom;
-                double localY = (event->position().y() - pageRect.top()) / zoom;
-                emit syncBackwardRequested(page + 1, localX, localY);
-                return;
+                QSizeF ptSize = m_document->pagePointSize(page);
+                if (!pageRect.isEmpty() && !ptSize.isEmpty()) {
+                    double scaleX = pageRect.width() / ptSize.width();
+                    double scaleY = pageRect.height() / ptSize.height();
+                    double localX = (event->position().x() - pageRect.left()) / scaleX;
+                    double localY = (event->position().y() - pageRect.top()) / scaleY;
+                    emit syncBackwardRequested(page + 1, localX, localY);
+                    return;
+                }
             }
         }
     }
@@ -651,13 +689,17 @@ void PdfOverlayWidget::paintEvent(QPaintEvent* event) {
                 for (int i = 1; i < ann.normPoints.size(); ++i) {
                     path.lineTo(toScreen(ann.page, ann.normPoints[i]));
                 }
-                QPen pen(ann.color, ann.strokeWidth * (m_pdfView->zoomFactor() > 0 ? m_pdfView->zoomFactor() : 1.0),
+                QSizeF pts = m_document->pagePointSize(ann.page);
+                double sc = (!pageRect.isEmpty() && !pts.isEmpty()) ? (pageRect.width() / pts.width()) : 1.0;
+                QPen pen(ann.color, ann.strokeWidth * sc,
                          Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
                 painter.strokePath(path, pen);
             }
         } else if (ann.type == AnnotationType::Underline) {
             QRectF r = toScreenRect(ann.page, ann.normRect);
-            QPen pen(ann.color, ann.strokeWidth * (m_pdfView->zoomFactor() > 0 ? m_pdfView->zoomFactor() : 1.0),
+            QSizeF pts = m_document->pagePointSize(ann.page);
+            double sc = (!pageRect.isEmpty() && !pts.isEmpty()) ? (pageRect.width() / pts.width()) : 1.0;
+            QPen pen(ann.color, ann.strokeWidth * sc,
                      Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
             painter.setPen(pen);
             painter.drawLine(r.bottomLeft(), r.bottomRight());
@@ -688,13 +730,15 @@ void PdfOverlayWidget::paintEvent(QPaintEvent* event) {
         int page = m_searchMatches[i].first;
         QRectF ptRect = m_searchMatches[i].second;
         QRectF pageRect = getPageRect(page);
-        if (pageRect.isEmpty()) continue;
+        QSizeF ptSize = m_document->pagePointSize(page);
+        if (pageRect.isEmpty() || ptSize.isEmpty()) continue;
 
-        double zoom = m_pdfView->zoomFactor() > 0 ? m_pdfView->zoomFactor() : 1.0;
-        QRectF screenRect(pageRect.left() + ptRect.x() * zoom,
-                          pageRect.top() + ptRect.y() * zoom,
-                          ptRect.width() * zoom,
-                          ptRect.height() * zoom);
+        double scaleX = pageRect.width() / ptSize.width();
+        double scaleY = pageRect.height() / ptSize.height();
+        QRectF screenRect(pageRect.left() + ptRect.x() * scaleX,
+                          pageRect.top() + ptRect.y() * scaleY,
+                          ptRect.width() * scaleX,
+                          ptRect.height() * scaleY);
 
         bool isActive = (i == m_activeSearchIndex);
         QColor matchColor = isActive ? QColor(255, 140, 0, 180) : QColor(255, 235, 59, 130);
@@ -703,19 +747,24 @@ void PdfOverlayWidget::paintEvent(QPaintEvent* event) {
         painter.drawRect(screenRect);
     }
 
-    // 3. Draw Active Text Selection (Standard High-Contrast Blue Highlight)
+    // 3. Draw Active Text Selection (Pixel-Perfect High-Contrast Blue Highlight)
     if (!m_selectionBounds.isEmpty() && m_selectionPage >= 0) {
         QRectF pageRect = getPageRect(m_selectionPage);
-        if (!pageRect.isEmpty()) {
-            double zoom = m_pdfView->zoomFactor() > 0 ? m_pdfView->zoomFactor() : 1.0;
+        QSizeF ptSize = m_document->pagePointSize(m_selectionPage);
+        if (!pageRect.isEmpty() && !ptSize.isEmpty()) {
+            double scaleX = pageRect.width() / ptSize.width();
+            double scaleY = pageRect.height() / ptSize.height();
+
+            painter.setBrush(QColor(40, 130, 245, 95));
+            painter.setPen(QPen(QColor(40, 130, 245, 180), 1));
+
             for (const auto& poly : m_selectionBounds) {
                 QRectF r = poly.boundingRect();
-                QRectF screenRect(pageRect.left() + r.x() * zoom,
-                                  pageRect.top() + r.y() * zoom,
-                                  r.width() * zoom,
-                                  r.height() * zoom);
+                QRectF screenRect(pageRect.left() + r.x() * scaleX,
+                                  pageRect.top() + r.y() * scaleY,
+                                  r.width() * scaleX,
+                                  r.height() * scaleY);
                 painter.fillRect(screenRect, QColor(40, 130, 245, 95));
-                painter.setPen(QPen(QColor(40, 130, 245, 180), 1));
                 painter.drawRect(screenRect);
             }
         }
@@ -736,13 +785,18 @@ void PdfOverlayWidget::paintEvent(QPaintEvent* event) {
                 for (int i = 1; i < m_activeNormStroke.size(); ++i) {
                     path.lineTo(toScreen(m_interactionPage, m_activeNormStroke[i]));
                 }
-                QPen pen(m_activeColor, m_penWidth * (m_pdfView->zoomFactor() > 0 ? m_pdfView->zoomFactor() : 1.0),
+                QRectF pr = getPageRect(m_interactionPage);
+                QSizeF pts = m_document->pagePointSize(m_interactionPage);
+                double sc = (!pr.isEmpty() && !pts.isEmpty()) ? (pr.width() / pts.width()) : 1.0;
+                QPen pen(m_activeColor, m_penWidth * sc,
                          Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
                 painter.strokePath(path, pen);
             }
         } else if (m_currentTool == PdfTool::Underline) {
-            QPen pen(m_activeColor, m_penWidth * (m_pdfView->zoomFactor() > 0 ? m_pdfView->zoomFactor() : 1.0),
-                     Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+            QRectF pr = getPageRect(m_interactionPage);
+            QSizeF pts = m_document->pagePointSize(m_interactionPage);
+            double sc = (!pr.isEmpty() && !pts.isEmpty()) ? (pr.width() / pts.width()) : 1.0;
+            QPen pen(m_activeColor, m_penWidth * sc, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
             painter.setPen(pen);
             painter.drawLine(QPointF(m_pressPos.x(), m_currentPos.y()),
                              QPointF(m_currentPos.x(), m_currentPos.y()));
