@@ -28,7 +28,7 @@ struct PdfAnnotation {
     QString id;
     int page = 0;
     AnnotationType type = AnnotationType::Highlight;
-    QColor color = QColor(122, 162, 247, 110); // Theme peach highlight
+    QColor color = QColor(255, 199, 153, 110); // Theme peach highlight
     qreal strokeWidth = 2.0;
 
     // Normalized coordinates (0.0 to 1.0 relative to page width and height)

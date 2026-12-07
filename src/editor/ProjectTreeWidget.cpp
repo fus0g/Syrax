@@ -30,7 +30,7 @@ public:
                 static QIcon texIcon(QStringLiteral(":/icons/file-tex.svg"));
                 option->icon = texIcon;
                 if (!(option->state & QStyle::State_Selected)) {
-                    option->palette.setColor(QPalette::Text, QColor(QStringLiteral("#7AA2F7")));
+                    option->palette.setColor(QPalette::Text, QColor(QStringLiteral("#FFC799")));
                 }
             } else if (lower.endsWith(QStringLiteral(".bib"))) {
                 static QIcon bibIcon(QStringLiteral(":/icons/file-bib.svg"));

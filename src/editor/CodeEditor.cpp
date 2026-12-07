@@ -135,7 +135,7 @@ void CodeEditor::lineNumberAreaPaintEvent(QPaintEvent* event) {
         if (block.isVisible() && bottom >= event->rect().top()) {
             QString number = QString::number(blockNumber + 1);
             if (blockNumber == currentLine) {
-                painter.setPen(QColor(QStringLiteral("#7AA2F7")));
+                painter.setPen(QColor(QStringLiteral("#FFC799")));
                 QFont boldF = painter.font();
                 boldF.setBold(true);
                 painter.setFont(boldF);

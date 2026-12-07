@@ -208,8 +208,8 @@ void MainWindow::setupUi() {
     detachedLayout->addWidget(lblDetachedText);
     auto* btnDockBack = new QPushButton(QStringLiteral("Dock Back"), m_detachedPlaceholder);
     btnDockBack->setFixedSize(100, 28);
-    btnDockBack->setStyleSheet(QStringLiteral("QPushButton { background-color: #7AA2F7; color: #0b0d12; font-weight: 600; border: 1px solid #7AA2F7; border-radius: 2px; } "
-                                             "QPushButton:hover { background-color: #9DB8FA; }"));
+    btnDockBack->setStyleSheet(QStringLiteral("QPushButton { background-color: #FFC799; color: #0b0d12; font-weight: 600; border: 1px solid #FFC799; border-radius: 2px; } "
+                                             "QPushButton:hover { background-color: #FFD4AD; }"));
     connect(btnDockBack, &QPushButton::clicked, this, &MainWindow::dockPdfPreview);
     detachedLayout->addWidget(btnDockBack, 0, Qt::AlignCenter);
     detachedLayout->addStretch();

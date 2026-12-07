@@ -8,7 +8,7 @@ SyraxHighlighter::SyraxHighlighter(QTextDocument* parent)
 
 void SyraxHighlighter::setupRules() {
     // 1. LaTeX Commands (\documentclass, \usepackage, \begin, \end, \frac, \sqrt, etc.): Main Theme Color #FFC799
-    m_commandFormat.setForeground(QColor(QStringLiteral("#7AA2F7")));
+    m_commandFormat.setForeground(QColor(QStringLiteral("#FFC799")));
     m_commandFormat.setFontWeight(QFont::Normal);
 
     // 2. Headings & Titles (\section, \subsection, \title, etc.): Main Theme Color #FFC799 Bold
