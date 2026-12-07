@@ -20,6 +20,9 @@ find_package(Qt6 REQUIRED COMPONENTS
 )
 
 find_package(Qt6 OPTIONAL_COMPONENTS ZlibPrivate)
+if(NOT TARGET Qt6::ZlibPrivate)
+    find_package(ZLIB REQUIRED)
+endif()
 
 set(SOURCES
     src/main.cpp
@@ -83,6 +86,51 @@ target_link_libraries(Syrax PRIVATE
 
 if(TARGET Qt6::ZlibPrivate)
     target_link_libraries(Syrax PRIVATE Qt6::ZlibPrivate)
+    target_compile_definitions(Syrax PRIVATE SYRAX_QTZLIB)
+else()
+    target_link_libraries(Syrax PRIVATE ZLIB::ZLIB)
+endif()
+
+# ---------------------------------------------------------------------------
+# Tectonic engine: built from source with cargo and shipped next to Syrax.
+# Falls back to a prebuilt binary (bin/tectonic.exe) if cargo is unavailable.
+# ---------------------------------------------------------------------------
+option(SYRAX_BUILD_TECTONIC "Build the Tectonic TeX engine from source with cargo" ON)
+set(SYRAX_TECTONIC_VERSION "" CACHE STRING "Tectonic crate version (empty = latest)")
+
+set(_tectonic_name tectonic${CMAKE_EXECUTABLE_SUFFIX})
+if(SYRAX_BUILD_TECTONIC)
+    find_program(CARGO_EXECUTABLE cargo HINTS "$ENV{HOME}/.cargo/bin" "$ENV{USERPROFILE}/.cargo/bin")
+    if(CARGO_EXECUTABLE)
+        set(_tectonic_root "${CMAKE_BINARY_DIR}/tectonic-build")
+        set(_tectonic_built "${_tectonic_root}/bin/${_tectonic_name}")
+        set(_cargo_args install tectonic --locked --root "${_tectonic_root}")
+        if(SYRAX_TECTONIC_VERSION)
+            list(APPEND _cargo_args --version ${SYRAX_TECTONIC_VERSION})
+        endif()
+        if(UNIX AND NOT APPLE)
+            # Use system HarfBuzz/ICU/etc. on Linux
+            list(APPEND _cargo_args --features external-harfbuzz)
+        endif()
+        add_custom_command(
+            OUTPUT "${_tectonic_built}"
+            COMMAND "${CARGO_EXECUTABLE}" ${_cargo_args}
+            COMMENT "Building Tectonic from source with cargo (first build takes several minutes)..."
+            VERBATIM)
+        add_custom_target(tectonic_engine DEPENDS "${_tectonic_built}")
+        add_dependencies(Syrax tectonic_engine)
+        add_custom_command(TARGET Syrax POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:Syrax>/bin"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_tectonic_built}" "$<TARGET_FILE_DIR:Syrax>/bin/${_tectonic_name}")
+    else()
+        message(WARNING "cargo not found: Tectonic will not be built; falling back to a prebuilt binary if present")
+    endif()
+endif()
+
+# Offline TeX bundle cache (optional)
+if(EXISTS "${CMAKE_SOURCE_DIR}/bundle/cache")
+    add_custom_command(TARGET Syrax POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/bundle" "$<TARGET_FILE_DIR:Syrax>/bundle")
 endif()
 
 if(WIN32)

@@ -4,7 +4,11 @@
 #include <QRegularExpression>
 #include <QStringList>
 #include <cmath>
+#ifdef SYRAX_QTZLIB
 #include <QtZlib/zlib.h>
+#else
+#include <zlib.h>
+#endif
 
 SyncTeXEngine::SyncTeXEngine() = default;
 

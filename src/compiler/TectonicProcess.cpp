@@ -29,13 +29,18 @@ bool TectonicProcess::isCompiling() const {
 QString TectonicProcess::getTectonicBinaryPath() const {
     QString appDir = QCoreApplication::applicationDirPath();
     
-    // Check local release/bin/win/tectonic.exe or ../resources/bin/win
+#ifdef Q_OS_WIN
+    const QString exe = QStringLiteral("tectonic.exe");
+#else
+    const QString exe = QStringLiteral("tectonic");
+#endif
     QStringList candidates = {
-        appDir + QStringLiteral("/bin/tectonic.exe"),
-        appDir + QStringLiteral("/resources/bin/win/tectonic.exe"),
-        appDir + QStringLiteral("/../resources/bin/win/tectonic.exe"),
-        appDir + QStringLiteral("/../../resources/bin/win/tectonic.exe"),
-        QStringLiteral("C:/Users/prabh/Projects/LocalLeaf/resources/bin/win/tectonic.exe")
+        appDir + QStringLiteral("/bin/") + exe,
+        appDir + QLatin1Char('/') + exe,
+        appDir + QStringLiteral("/../bin/") + exe,
+        appDir + QStringLiteral("/resources/bin/win/") + exe,
+        appDir + QStringLiteral("/../resources/bin/win/") + exe,
+        appDir + QStringLiteral("/../../resources/bin/win/") + exe
     };
 
     for (const auto& path : candidates) {
@@ -43,14 +48,20 @@ QString TectonicProcess::getTectonicBinaryPath() const {
             return QDir::cleanPath(path);
         }
     }
-    return QStringLiteral("tectonic.exe");
+    // Last resort: whatever is on PATH
+    const QString onPath = QStandardPaths::findExecutable(exe);
+    return onPath.isEmpty() ? exe : onPath;
 }
 
 QString TectonicProcess::getCacheDirectory() const {
     // Check local AppData cache or bundled cache
     QString localAppData = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+#ifdef Q_OS_WIN
     QString appDataCache = QDir::homePath() + QStringLiteral("/AppData/Local/TectonicProject/Tectonic/cache");
-    if (QDir(appDataCache + QStringLiteral("/formats")).exists()) {
+#else
+    QString appDataCache; // let Tectonic use its default per-user cache
+#endif
+    if (!appDataCache.isEmpty() && QDir(appDataCache + QStringLiteral("/formats")).exists()) {
         return appDataCache;
     }
 
@@ -59,8 +70,7 @@ QString TectonicProcess::getCacheDirectory() const {
         appDir + QStringLiteral("/bundle/cache"),
         appDir + QStringLiteral("/resources/bundle/cache"),
         appDir + QStringLiteral("/../resources/bundle/cache"),
-        appDir + QStringLiteral("/../../resources/bundle/cache"),
-        QStringLiteral("C:/Users/prabh/Projects/LocalLeaf/resources/bundle/cache")
+        appDir + QStringLiteral("/../../resources/bundle/cache")
     };
 
     for (const auto& path : candidates) {
@@ -104,7 +114,10 @@ void TectonicProcess::compile(const QString& texFilePath, const QString& outDir)
     };
 
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    env.insert(QStringLiteral("TECTONIC_CACHE_DIR"), getCacheDirectory());
+    const QString cacheDir = getCacheDirectory();
+    if (!cacheDir.isEmpty()) {
+        env.insert(QStringLiteral("TECTONIC_CACHE_DIR"), cacheDir);
+    }
     m_process->setProcessEnvironment(env);
     m_process->setWorkingDirectory(QFileInfo(texFilePath).absolutePath());
 
