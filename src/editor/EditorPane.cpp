@@ -239,8 +239,6 @@ bool EditorPane::openText(const QString& fullPath, const QString& projectRoot) {
         editor->completer()->updateCitationsFromBib(m_cachedBibContent);
     }
 
-    new SyraxHighlighter(editor->document());
-
     editor->blockSignals(true);
     editor->setPlainText(content);
     editor->document()->setModified(false);

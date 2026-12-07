@@ -10,29 +10,41 @@ LaTeXCompleter::LaTeXCompleter(QObject* parent)
     setCaseSensitivity(Qt::CaseInsensitive);
 
     m_baseSnippets = {
-        QStringLiteral("\\begin{equation}"),
-        QStringLiteral("\\begin{align}"),
-        QStringLiteral("\\begin{figure}[htbp]"),
-        QStringLiteral("\\begin{table}[htbp]"),
-        QStringLiteral("\\begin{itemize}"),
-        QStringLiteral("\\begin{enumerate}"),
-        QStringLiteral("\\section{}"),
-        QStringLiteral("\\subsection{}"),
-        QStringLiteral("\\subsubsection{}"),
-        QStringLiteral("\\textbf{}"),
-        QStringLiteral("\\textit{}"),
-        QStringLiteral("\\emph{}"),
-        QStringLiteral("\\usepackage{}"),
-        QStringLiteral("\\documentclass{}"),
-        QStringLiteral("\\cite{}"),
-        QStringLiteral("\\ref{}"),
-        QStringLiteral("\\eqref{}"),
-        QStringLiteral("\\label{}"),
-        QStringLiteral("\\frac{}{}"),
-        QStringLiteral("\\sqrt{}"),
-        QStringLiteral("\\int_{}^{}"),
-        QStringLiteral("\\sum_{}^{}")
+        // Environments
+        "\\begin{document}", "\\begin{abstract}", "\\begin{equation}", "\\begin{equation*}",
+        "\\begin{align}", "\\begin{align*}", "\\begin{gather}", "\\begin{figure}[htbp]",
+        "\\begin{table}[htbp]", "\\begin{tabular}{}", "\\begin{itemize}", "\\begin{enumerate}",
+        "\\begin{description}", "\\begin{verbatim}", "\\begin{center}", "\\begin{minipage}{}",
+        "\\begin{theorem}", "\\begin{lemma}", "\\begin{proof}", "\\begin{definition}",
+        "\\begin{tikzpicture}", "\\begin{lstlisting}", "\\begin{bmatrix}", "\\begin{pmatrix}",
+        "\\begin{cases}", "\\begin{frame}{}", "\\begin{thebibliography}{}",
+        // Structure
+        "\\documentclass{}", "\\usepackage{}", "\\title{}", "\\author{}", "\\date{}",
+        "\\maketitle", "\\tableofcontents", "\\chapter{}", "\\part{}", "\\section{}",
+        "\\subsection{}", "\\subsubsection{}", "\\paragraph{}", "\\input{}", "\\include{}",
+        "\\bibliography{}", "\\bibliographystyle{}", "\\appendix", "\\newpage", "\\clearpage",
+        "\\item", "\\footnote{}", "\\caption{}", "\\centering", "\\includegraphics[width=\\linewidth]{}",
+        "\\hline", "\\toprule", "\\midrule", "\\bottomrule", "\\multicolumn{}{}{}",
+        // Text
+        "\\textbf{}", "\\textit{}", "\\emph{}", "\\underline{}", "\\texttt{}", "\\textsc{}",
+        "\\textrm{}", "\\textsf{}", "\\href{}{}", "\\url{}", "\\hspace{}", "\\vspace{}",
+        "\\newcommand{}{}", "\\renewcommand{}{}", "\\newtheorem{}{}", "\\setlength{}{}",
+        "\\tiny", "\\small", "\\large", "\\Large", "\\LARGE", "\\huge", "\\noindent",
+        // References
+        "\\cite{}", "\\citep{}", "\\citet{}", "\\nocite{}", "\\ref{}", "\\eqref{}",
+        "\\pageref{}", "\\label{}", "\\autoref{}", "\\cref{}",
+        // Math
+        "\\frac{}{}", "\\dfrac{}{}", "\\sqrt{}", "\\sqrt[]{}", "\\int_{}^{}", "\\sum_{}^{}",
+        "\\prod_{}^{}", "\\lim_{}", "\\partial", "\\nabla", "\\infty", "\\cdot", "\\cdots",
+        "\\ldots", "\\times", "\\leq", "\\geq", "\\neq", "\\approx", "\\equiv", "\\in",
+        "\\subset", "\\subseteq", "\\cup", "\\cap", "\\forall", "\\exists", "\\rightarrow",
+        "\\Rightarrow", "\\leftrightarrow", "\\mathbb{}", "\\mathcal{}", "\\mathbf{}",
+        "\\mathrm{}", "\\text{}", "\\left(", "\\right)", "\\hat{}", "\\bar{}", "\\vec{}",
+        "\\overline{}", "\\alpha", "\\beta", "\\gamma", "\\delta", "\\epsilon", "\\varepsilon",
+        "\\theta", "\\lambda", "\\mu", "\\pi", "\\sigma", "\\phi", "\\omega", "\\Delta",
+        "\\Gamma", "\\Omega", "\\Sigma"
     };
+    m_baseSnippets.removeDuplicates();
 
     rebuildModel();
 }

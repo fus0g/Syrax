@@ -43,6 +43,14 @@ private slots:
 
 private:
     QString textUnderCursor() const;
+    bool handleEditingKey(QKeyEvent* event);
+    void indentSelection(bool indent);
+    void toggleComment();
+    void moveLines(bool up);
+    void duplicateLines();
+    void addBracketMatch(QList<QTextEdit::ExtraSelection>& selections);
+    bool lineRange(int& firstBlock, int& lastBlock) const;
+    void selectWholeBlocks(int firstBlock, int lastBlock);
 
     QWidget* m_lineNumberArea = nullptr;
     SyraxHighlighter* m_highlighter = nullptr;
