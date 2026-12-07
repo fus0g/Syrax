@@ -266,7 +266,7 @@ void PdfPreviewWidget::setupUi() {
         barLayout->addWidget(dot);
     };
 
-    addColorDot(QColor(255, 199, 153), QStringLiteral("Peach (Theme Accent)"));
+    addColorDot(QColor(122, 162, 247), QStringLiteral("Blue (Theme Accent)"));
     addColorDot(QColor(255, 224, 194), QStringLiteral("Light Peach"));
     addColorDot(QColor(232, 158, 94), QStringLiteral("Warm Amber"));
     addColorDot(QColor(244, 244, 245), QStringLiteral("Ivory White"));

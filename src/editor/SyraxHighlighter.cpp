@@ -8,35 +8,35 @@ SyraxHighlighter::SyraxHighlighter(QTextDocument* parent)
 
 void SyraxHighlighter::setupRules() {
     // 1. LaTeX Commands (\documentclass, \usepackage, \begin, \end, \frac, \sqrt, etc.): Main Theme Color #FFC799
-    m_commandFormat.setForeground(QColor(QStringLiteral("#FFC799")));
+    m_commandFormat.setForeground(QColor(QStringLiteral("#7AA2F7")));
     m_commandFormat.setFontWeight(QFont::Normal);
 
     // 2. Headings & Titles (\section, \subsection, \title, etc.): Main Theme Color #FFC799 Bold
-    m_headingFormat.setForeground(QColor(QStringLiteral("#FFC799")));
+    m_headingFormat.setForeground(QColor(QStringLiteral("#BB9AF7")));
     m_headingFormat.setFontWeight(QFont::Bold);
 
     // 3. Environment names & Package classes ({article}, {equation}, {amsmath}): Soft Peach #FFE0C2
-    m_atomFormat.setForeground(QColor(QStringLiteral("#FFE0C2")));
+    m_atomFormat.setForeground(QColor(QStringLiteral("#73DACA")));
     m_atomFormat.setFontWeight(QFont::Normal);
 
     // 4. Citations & References (\cite{...}, \ref{...}, \label{...}): Warm Amber Tint #FFD2AB
-    m_citationFormat.setForeground(QColor(QStringLiteral("#FFD2AB")));
+    m_citationFormat.setForeground(QColor(QStringLiteral("#9ECE6A")));
     m_citationFormat.setFontWeight(QFont::Normal);
 
     // 5. Math Mode ($...$, $$...$$, \[...\]): Pure Crisp White #F4F4F5
-    m_mathFormat.setForeground(QColor(QStringLiteral("#F4F4F5")));
+    m_mathFormat.setForeground(QColor(QStringLiteral("#E0AF68")));
 
     // 6. Numbers & Dimensions (12pt, 0.8\linewidth, 42): Light Zinc #E4E4E7
-    m_numberFormat.setForeground(QColor(QStringLiteral("#E4E4E7")));
+    m_numberFormat.setForeground(QColor(QStringLiteral("#FF9E64")));
 
     // 7. Brackets & Delimiters ({, }, [, ], (, )): Medium Zinc #71717A
-    m_bracketFormat.setForeground(QColor(QStringLiteral("#71717A")));
+    m_bracketFormat.setForeground(QColor(QStringLiteral("#6B7494")));
 
     // 8. Operators (=, +, -, *, /, ^, _, &): Muted Silver #A1A1AA
-    m_operatorFormat.setForeground(QColor(QStringLiteral("#A1A1AA")));
+    m_operatorFormat.setForeground(QColor(QStringLiteral("#89DDFF")));
 
     // 9. Comments (% ...): Graphite Gray #52525B (italic)
-    m_commentFormat.setForeground(QColor(QStringLiteral("#52525B")));
+    m_commentFormat.setForeground(QColor(QStringLiteral("#565F7E")));
     m_commentFormat.setFontItalic(true);
 
     // Build Rules

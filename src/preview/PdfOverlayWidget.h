@@ -79,7 +79,7 @@ private:
     QList<PdfAnnotation> m_annotations;
 
     PdfTool m_currentTool = PdfTool::Pointer;
-    QColor m_activeColor = QColor(255, 199, 153, 110);
+    QColor m_activeColor = QColor(122, 162, 247, 110);
     qreal m_penWidth = 2.5;
 
     bool m_isInteracting = false;

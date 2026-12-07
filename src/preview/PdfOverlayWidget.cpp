@@ -920,9 +920,9 @@ void PdfOverlayWidget::paintEvent(QPaintEvent* event) {
                           ptRect.height() * scaleY);
 
         bool isActive = (i == m_activeSearchIndex);
-        QColor matchColor = isActive ? QColor(255, 199, 153, 210) : QColor(255, 199, 153, 110);
+        QColor matchColor = isActive ? QColor(122, 162, 247, 210) : QColor(122, 162, 247, 110);
         painter.fillRect(screenRect, matchColor);
-        painter.setPen(QPen(isActive ? QColor(255, 255, 255) : QColor(255, 199, 153), isActive ? 2 : 1));
+        painter.setPen(QPen(isActive ? QColor(255, 255, 255) : QColor(122, 162, 247), isActive ? 2 : 1));
         painter.drawRect(screenRect);
     }
 
@@ -937,8 +937,8 @@ void PdfOverlayWidget::paintEvent(QPaintEvent* event) {
         double scaleX = pageRect.width() / ptSize.width();
         double scaleY = pageRect.height() / ptSize.height();
 
-        painter.setBrush(QColor(255, 199, 153, 90));
-        painter.setPen(QPen(QColor(255, 199, 153, 180), 1));
+        painter.setBrush(QColor(122, 162, 247, 90));
+        painter.setPen(QPen(QColor(122, 162, 247, 180), 1));
 
         for (const auto& poly : bounds) {
             QRectF r = poly.boundingRect();
@@ -946,7 +946,7 @@ void PdfOverlayWidget::paintEvent(QPaintEvent* event) {
                               pageRect.top() + r.y() * scaleY,
                               r.width() * scaleX,
                               r.height() * scaleY);
-            painter.fillRect(screenRect, QColor(255, 199, 153, 90));
+            painter.fillRect(screenRect, QColor(122, 162, 247, 90));
             painter.drawRect(screenRect);
         }
     }
