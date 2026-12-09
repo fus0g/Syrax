@@ -2,6 +2,10 @@
 // syrax.app / input - keys, pointer, wheel.
 module syrax.app;
 import std;
+import syrax.analysis;
+import syrax.compiler;
+import syrax.tex;
+import darksister.process;
 import darksister.codeview;
 import darksister.controls;
 import darksister.geometry;
@@ -40,7 +44,11 @@ bool App::shortcut(const KeyEvent& k) {
         case 's': command(k.shift ? "save-all" : "save"); return true;
         case 'o': command(k.shift ? "open-file" : "open-folder"); return true;
         case 'n': command(k.shift ? "templates" : "new-file"); return true;
-        case 'b': command("toggle-sidebar"); return true;
+        case 'b': command(k.shift ? "toggle-sidebar" : "bold"); return true;
+        case 'i': command("italic"); return true;
+        case 'u': if (k.shift) return false; command("underline"); return true;
+        case 'm': command(k.shift ? "math-display" : "math-inline"); return true;
+        case 'e': command("emph"); return true;
         case 'j': command("toggle-panel"); return true;
         case 'g': command("goto"); return true;
         case 'f': command("find"); return true;
@@ -186,7 +194,7 @@ void App::onMove(float x, float y) {
     if (menu_.open) { menu_.hover = menu_.itemAt(x, y, S()); updateCursor(); return; }
     hoverTab_ = L_.tabs.contains(x, y) ? bar_.tabAt(x, y) : -1;
     hoverClose_ = hoverTab_ >= 0 && bar_.onClose(hoverTab_, x, y) ? hoverTab_ : -1;
-    treeHover_ = L_.sideList.contains(x, y) && tree_.isOpen() ? ui::TreeView{.rowH = treeRowH()}.rowAt(L_.sideList, treeScroll_, x, y, static_cast<int>(tree_.rows().size())) : -1;
+    treeHover_ = L_.sideList.contains(x, y) && tree_.isOpen() && sideTab_ == 0 ? ui::TreeView{.rowH = treeRowH()}.rowAt(L_.sideList, treeScroll_, x, y, static_cast<int>(tree_.rows().size())) : -1;
     problemHover_ = -1;
     TextDocument* d = doc();
     switch (drag_) {
@@ -249,7 +257,7 @@ void App::onButton(Button b, bool pressed) {
         menu_.open = false;
         if (inside) return;
         const int hit = hits_.at(mx_, my_);
-        if (hit == BMenuFile || hit == BMenuView) return;   // clicking the button that opened it closes it
+        if (hit == BMenuFile || hit == BMenuView || hit == BMenuInsert || hit == BMenuTools) return;   // clicking the button that opened it closes it
     }
     if (dialog_ != DialogKind::None) {
         const auto pr = hits_.press(mx_, my_);
@@ -261,7 +269,7 @@ void App::onButton(Button b, bool pressed) {
     }
     const auto pr = hits_.press(mx_, my_);
     if (b == Button::Right) {
-        if (L_.sideList.contains(mx_, my_) && tree_.isOpen()) {
+        if (L_.sideList.contains(mx_, my_) && tree_.isOpen() && sideTab_ == 0) {
             const int i = ui::TreeView{.rowH = treeRowH()}.rowAt(L_.sideList, treeScroll_, mx_, my_, static_cast<int>(tree_.rows().size()));
             if (i >= 0) tree_.select(tree_.rows()[static_cast<std::size_t>(i)].node->path.string());
             openTreeMenu(mx_, my_);
@@ -294,7 +302,7 @@ void App::onButton(Button b, bool pressed) {
         return;
     }
     // project tree
-    if (L_.sideList.contains(mx_, my_) && tree_.isOpen()) {
+    if (L_.sideList.contains(mx_, my_) && tree_.isOpen() && sideTab_ == 0) {
         const auto& rows = tree_.rows();
         const int i = ui::TreeView{.rowH = treeRowH()}.rowAt(L_.sideList, treeScroll_, mx_, my_, static_cast<int>(rows.size()));
         if (i >= 0) {
@@ -327,6 +335,29 @@ void App::onButton(Button b, bool pressed) {
 }
 
 void App::click(int id, bool) {
+    if (id >= BSymbol0 && id < BImgRow0) {
+        const auto& groups = analysis::symbolGroups();
+        const auto& syms = groups[static_cast<std::size_t>(std::clamp(symGroup_, 0, static_cast<int>(groups.size()) - 1))].symbols;
+        const std::size_t i = static_cast<std::size_t>(id - BSymbol0);
+        if (i < syms.size()) {
+            std::string c = syms[i].command;
+            // `\\frac{}{}` and friends: the cursor goes into the first braces
+            std::string snippet;
+            bool placed = false;
+            for (std::size_t k = 0; k < c.size(); ++k) {
+                snippet += c[k];
+                if (!placed && (c[k] == '{' || c[k] == '[') && k + 1 < c.size() && (c[k + 1] == '}' || c[k + 1] == ']')) { snippet += '\x01'; placed = true; }
+            }
+            insertSnippet(snippet);
+        }
+        return;
+    }
+    if (id >= BSymGroup0 && id < BSymbol0) { symGroup_ = id - BSymGroup0; symScroll_ = 0; return; }
+    if (id >= BOutlineRow0 && id < BSymGroup0) {
+        const std::size_t i = static_cast<std::size_t>(id - BOutlineRow0);
+        if (i < outline_.size()) if (TextDocument* d = doc()) { d->gotoLine(outline_[i].line); d->targetY = std::max(0.0f, static_cast<float>(outline_[i].line) * lh() - L_.editor.h / 3); ensureCursorVisible(*d); caret_.doc = nullptr; }
+        return;
+    }
     if (id >= BProblemRow0) {
         const std::size_t i = static_cast<std::size_t>(id - BProblemRow0);
         if (i < diags_.size()) {
@@ -342,7 +373,10 @@ void App::click(int id, bool) {
     }
     switch (id) {
         case BLogo: command("open-folder"); break;
-        case BMenuFile: case BMenuView: {
+        case BSideTabFiles: sideTab_ = 0; break;
+        case BSideTabOutline: sideTab_ = 1; break;
+        case BSideTabSymbols: sideTab_ = 2; break;
+        case BMenuFile: case BMenuView: case BMenuInsert: case BMenuTools: {
             if (menu_.open && menuKind_ == id) { menu_.open = false; break; }
             const Rect r = hits_.rect(id);
             openMenu(id, r);
@@ -388,7 +422,7 @@ void App::onScroll(float dxPx, float dyPx, int stepsX, int stepsY) {
         if (dialog_ == DialogKind::Templates) { /* the list is short */ }
         return;
     }
-    if (L_.sideList.contains(mx_, my_)) { treeScroll_ = std::max(0.0f, treeScroll_ + dy); return; }
+    if (L_.sideList.contains(mx_, my_)) { float& sc = sideTab_ == 0 ? treeScroll_ : sideTab_ == 1 ? outlineScroll_ : symScroll_; sc = std::max(0.0f, sc + dy); return; }
     if (L_.pdfBody.contains(mx_, my_) && pages_.isOpen()) {
         if (win_.ctrlDown()) view_.zoomBy(dy < 0 ? 1.1f : 1 / 1.1f, mx_, my_);
         else { view_.scroll += dy; view_.scrollX += dx; view_.clamp(); }

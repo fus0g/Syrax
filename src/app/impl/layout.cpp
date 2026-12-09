@@ -2,6 +2,10 @@
 // syrax.app / layout - where everything goes: the islands, their rows, the editor's gutter.
 module syrax.app;
 import std;
+import syrax.analysis;
+import syrax.compiler;
+import syrax.tex;
+import darksister.process;
 import darksister.codeview;
 import darksister.geometry;
 import darksister.util;
@@ -49,7 +53,8 @@ void App::layout() {
 
     const float headH = std::round(uh + 14 * s);
     L_.sideHead = {L_.side.x, L_.side.y, L_.side.w, headH};
-    L_.sideList = {L_.side.x, L_.side.y + headH, L_.side.w, std::max(0.0f, L_.side.h - headH)};
+    L_.sideTabs = {L_.side.x, L_.side.y + headH, L_.side.w, headH};
+    L_.sideList = {L_.side.x, L_.side.y + 2 * headH, L_.side.w, std::max(0.0f, L_.side.h - 2 * headH)};
     L_.pdfHead = {L_.pdf.x, L_.pdf.y, L_.pdf.w, headH};
     L_.pdfBody = {L_.pdf.x, L_.pdf.y + headH, L_.pdf.w, std::max(0.0f, L_.pdf.h - headH)};
     L_.panelHead = {L_.panel.x, L_.panel.y, L_.panel.w, headH};

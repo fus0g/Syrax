@@ -43,10 +43,12 @@ add_executable(Syrax src/main.cpp)
 target_sources(Syrax PRIVATE FILE_SET CXX_MODULES BASE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}/src FILES
   src/app/theme.cppm
   src/app/tex.cppm
+  src/app/analysis.cppm
   src/app/compiler.cppm
   src/app/app.cppm)
 target_sources(Syrax PRIVATE
   src/app/tex.cpp
+  src/app/analysis.cpp
   src/app/compiler.cpp
   src/app/impl/core.cpp
   src/app/impl/files.cpp

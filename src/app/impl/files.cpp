@@ -2,6 +2,10 @@
 // syrax.app / files - tabs and documents, the project folder, creating, renaming and deleting files.
 module syrax.app;
 import std;
+import syrax.analysis;
+import syrax.compiler;
+import syrax.tex;
+import darksister.process;
 import darksister.draw;
 import darksister.geometry;
 import darksister.image;
@@ -146,6 +150,7 @@ void App::closeTab(int i, bool) {
     if (i < 0 || i >= static_cast<int>(tabs_.size())) return;
     if (tabs_[static_cast<std::size_t>(i)]->pic) pics_.erase(tabs_[static_cast<std::size_t>(i)]->pic);
     tabs_.erase(tabs_.begin() + i);
+    lintDoc_ = outlineDoc_ = nullptr;
     if (cur_ > i || cur_ >= static_cast<int>(tabs_.size())) cur_ = std::max(-1, cur_ - 1);
     if (cur_ < 0 && !tabs_.empty()) cur_ = 0;
     closeCompletion();
@@ -204,6 +209,10 @@ void App::closeProject() {
     pdfPath_.clear();
     sync_.clear();
     diags_.clear();
+    compileDiags_.clear();
+    lintDiags_.clear();
+    outline_.clear();
+    diskLabels_.clear();
     pics_.clear();
     dirty_ = true;
 }

@@ -2,6 +2,10 @@
 // syrax.app / overlays - menus, the find / go to / name prompts, dialogs and the completion popup.
 module syrax.app;
 import std;
+import syrax.analysis;
+import syrax.compiler;
+import syrax.tex;
+import darksister.process;
 import darksister.codeview;
 import darksister.controls;
 import darksister.dialog;
@@ -25,6 +29,8 @@ namespace {
 enum MenuId : int {
     MNewFile = 1, MNewDoc, MTemplates, MOpenFolder, MOpenFile, MSave, MSaveAs, MSaveAll, MCloseTab, MCloseAll, MCloseProject, MQuit,
     MSidebar, MPdf, MProblems, MLog, MFind, MReplace, MGoto, MZoomIn, MZoomOut, MZoomReset, MSetMain, MShortcuts, MCompile, MSync,
+    MBold, MItalic, MUnderline, MEmph, MMono, MMathInline, MMathDisplay, MItemize, MEnumerate, MTable, MFigure, MSymbols, MOutline,
+    MWordCount, MCheck, MZip, MClean,
     MTreeNewFile, MTreeNewFolder, MTreeRename, MTreeDelete, MTreeMain, MTreeRefresh, MTreeOpen,
 };
 
@@ -50,6 +56,14 @@ void App::openMenu(int which, const Rect& anchor) {
                        item("Find...", MFind, "Ctrl+F", hasText), item("Replace...", MReplace, "Ctrl+H", hasText), item("Go to Line...", MGoto, "Ctrl+G", hasText), sep(),
                        item("Zoom In", MZoomIn, "Ctrl+="), item("Zoom Out", MZoomOut, "Ctrl+-"), item("Reset Zoom", MZoomReset, "Ctrl+0"), sep(),
                        item("Compile This File Instead", MSetMain, "Ctrl+Alt+M", t && !t->path.empty()), item("Keyboard Shortcuts", MShortcuts, "F1")};
+    } else if (which == BMenuInsert) {
+        menu_.items = {item("Bold", MBold, "Ctrl+B", hasText), item("Italic", MItalic, "Ctrl+I", hasText), item("Underline", MUnderline, "Ctrl+U", hasText), item("Emphasis", MEmph, "Ctrl+E", hasText), item("Monospace", MMono, "", hasText), sep(),
+                       item("Inline Math  $...$", MMathInline, "Ctrl+M", hasText), item("Display Math  \\[...\\]", MMathDisplay, "Ctrl+Shift+M", hasText), sep(),
+                       item("Bulleted List", MItemize, "", hasText), item("Numbered List", MEnumerate, "", hasText), sep(),
+                       item("Table...", MTable, "", hasText), item("Figure...", MFigure, "", hasText), item("Math Symbols", MSymbols), item("Document Outline", MOutline)};
+    } else if (which == BMenuTools) {
+        menu_.items = {item("Check Document", MCheck, "", hasText), item("Word Count...", MWordCount, "", hasText), sep(),
+                       item("Export Project as ZIP", MZip, "", tree_.isOpen()), item("Remove Auxiliary Files", MClean, "", tree_.isOpen())};
     } else if (which == -2) {   // a tab
         menu_.items = {item("Close", MCloseTab, "Ctrl+W"), item("Close All", MCloseAll, "Ctrl+Shift+W"), sep(), item("Compile This File Instead", MSetMain, "Ctrl+Alt+M", t && !t->path.empty())};
     }
@@ -81,6 +95,23 @@ void App::openTreeMenu(float x, float y) {
 
 void App::menuCommand(int id) {
     switch (id) {
+        case MBold: command("bold"); break;
+        case MItalic: command("italic"); break;
+        case MUnderline: command("underline"); break;
+        case MEmph: command("emph"); break;
+        case MMono: command("mono"); break;
+        case MMathInline: command("math-inline"); break;
+        case MMathDisplay: command("math-display"); break;
+        case MItemize: command("itemize"); break;
+        case MEnumerate: command("enumerate"); break;
+        case MTable: command("insert-table"); break;
+        case MFigure: command("insert-figure"); break;
+        case MSymbols: command("side-symbols"); break;
+        case MOutline: command("side-outline"); break;
+        case MWordCount: command("wordcount"); break;
+        case MCheck: command("check"); break;
+        case MZip: command("export-zip"); break;
+        case MClean: command("clean-aux"); break;
         case MNewFile: command("new-file"); break;
         case MNewDoc: command("new-untitled"); break;
         case MTemplates: command("templates"); break;
@@ -237,6 +268,57 @@ bool App::promptKey(const KeyEvent& k) {
 
 // ------------------------------------------------------------------------------------------------ dialogs
 
+void App::openWizard(DialogKind k) {
+    if (!doc()) { setMessage("Open a document first", true); return; }
+    dlgF_.assign(4, LineEdit{});
+    dlgFocus_ = 0;
+    dlgChk_ = {true, true, true, true};
+    if (k == DialogKind::Table) { dlgF_[0].set("3"); dlgF_[1].set("3"); }
+    if (k == DialogKind::Figure) {
+        dlgF_[3].set("80");
+        dlgImages_.clear();
+        if (!root_.empty()) {
+            std::error_code ec;
+            static const std::unordered_set<std::string> exts = {".png", ".jpg", ".jpeg", ".pdf", ".svg", ".eps"};
+            for (auto it = fs::recursive_directory_iterator(root_, fs::directory_options::skip_permission_denied, ec); it != fs::recursive_directory_iterator() && dlgImages_.size() < 200; it.increment(ec)) {
+                if (ec) break;
+                const std::string name = it->path().filename().string();
+                if (it->is_directory(ec) && (name.starts_with(".") || name == "build")) { it.disable_recursion_pending(); continue; }
+                std::string e = it->path().extension().string();
+                std::ranges::transform(e, e.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                if (it->is_regular_file(ec) && exts.contains(e) && it->path().stem().string() != fs::path(pdfPath_).stem().string())
+                    dlgImages_.push_back(fs::relative(it->path(), root_, ec).generic_string());
+            }
+            std::ranges::sort(dlgImages_);
+        }
+    }
+    openDialog(k);
+}
+
+void App::applyWizard() {
+    const DialogKind k = dialog_;
+    if (k == DialogKind::Table) {
+        analysis::TableSpec t;
+        t.rows = std::atoi(dlgF_[0].text.c_str());
+        t.cols = std::atoi(dlgF_[1].text.c_str());
+        t.caption = dlgF_[2].text;
+        t.label = dlgF_[3].text;
+        t.header = dlgChk_[0]; t.borders = dlgChk_[1]; t.centered = dlgChk_[2]; t.floating = dlgChk_[3];
+        if (t.rows < 1 || t.cols < 1) { setMessage("Rows and columns must be at least 1", true); return; }
+        closeDialog();
+        insertSnippet(analysis::makeTable(t));
+    } else if (k == DialogKind::Figure) {
+        analysis::FigureSpec f;
+        f.file = dlgF_[0].text;
+        f.caption = dlgF_[1].text;
+        f.label = dlgF_[2].text;
+        f.widthPercent = std::atoi(dlgF_[3].text.c_str());
+        if (f.file.empty()) { setMessage("Choose an image file", true); return; }
+        closeDialog();
+        insertSnippet(analysis::makeFigure(f));
+    } else closeDialog();
+}
+
 void App::openDialog(DialogKind k) {
     closeCompletion();
     dialog_ = k;
@@ -302,6 +384,13 @@ bool App::dialogKey(const KeyEvent& k) {
         dlgName_.key(k, [this] { return win_.clipboard(); }, [this](const std::string& t) { win_.setClipboard(t); });
         return true;
     }
+    if (dialog_ == DialogKind::Table || dialog_ == DialogKind::Figure) {
+        if (k.key == Key::Escape) { closeDialog(); return true; }
+        if (k.key == Key::Enter) { applyWizard(); return true; }
+        if (k.key == Key::Tab) { dlgFocus_ = (dlgFocus_ + (k.shift ? 3 : 1)) % 4; return true; }
+        if (dlgFocus_ >= 0 && dlgFocus_ < static_cast<int>(dlgF_.size())) dlgF_[static_cast<std::size_t>(dlgFocus_)].key(k, [this] { return win_.clipboard(); }, [this](const std::string& t) { win_.setClipboard(t); });
+        return true;
+    }
     if (dialog_ == DialogKind::Confirm) {
         if (k.key == Key::Escape) { closeDialog(); return true; }
         if (k.key == Key::Enter) { runPending(true); return true; }
@@ -319,6 +408,13 @@ void App::dialogClick(int id, bool dbl) {
                 dlgSel_ = id - BDlgRow0;
                 if (dbl) { const std::string name = dlgName_.text; const int sel = dlgSel_; closeDialog(); applyTemplate(sel, name); }
             } else if (id == BDlgOk) { const std::string name = dlgName_.text; const int sel = dlgSel_; closeDialog(); applyTemplate(sel, name); }
+            else if (id == BDlgCancel || id == -1) closeDialog();
+            break;
+        case DialogKind::Table: case DialogKind::Figure:
+            if (id >= BDlgF0 && id < BDlgF0 + 4) dlgFocus_ = id - BDlgF0;
+            else if (id >= BDlgChk0 && id < BDlgChk0 + 4) dlgChk_[static_cast<std::size_t>(id - BDlgChk0)] = !dlgChk_[static_cast<std::size_t>(id - BDlgChk0)];
+            else if (id >= BImgRow0 && id < BImgRow0 + 1000) { const std::size_t i = static_cast<std::size_t>(id - BImgRow0); if (i < dlgImages_.size()) dlgF_[0].set(dlgImages_[i]); }
+            else if (id == BDlgOk) applyWizard();
             else if (id == BDlgCancel || id == -1) closeDialog();
             break;
         case DialogKind::Confirm:
@@ -427,6 +523,61 @@ void App::drawDialog() {
             bx -= w1 + std::round(8 * s);
             if (!del) { ui::button(p, hits_, dstyle_, {bx - w2, by, w2, bh}, "Don't Save", BDlgDiscard, false); bx -= w2 + std::round(8 * s); }
             ui::button(p, hits_, dstyle_, {bx - w3, by, w3, bh}, "Cancel", BDlgCancel, false);
+        }
+        return;
+    }
+    if (dialog_ == DialogKind::Table || dialog_ == DialogKind::Figure || dialog_ == DialogKind::WordCount) {
+        const bool table = dialog_ == DialogKind::Table, figure = dialog_ == DialogKind::Figure;
+        const Rect r = ui::modalPanel(hits_, area, s, 520, table ? 470 : figure ? 520 : 400);
+        p.fill(r, dstyle_.mainBg, std::round(14 * s));
+        dl_.ring(font_, r.x, r.y, r.w, r.h, theme::pillEdge, std::round(14 * s), std::max(1.0f, std::round(0.8f * s)));
+        p.label(r.x + std::round(24 * s), r.y + std::round(20 * s), uiH(), table ? "Insert table" : figure ? "Insert figure" : "Word count", theme::text);
+        float y = r.y + std::round(20 * s) + uiH() + std::round(18 * s);
+        const float lx = r.x + std::round(24 * s), fx = r.x + std::round(150 * s), fw = r.right() - fx - std::round(24 * s);
+        auto field = [&](int i, const char* name, const char* hint) {
+            p.label(lx, y, bh, name, theme::dim);
+            ui::textField(p, hits_, dstyle_, {fx, y, fw, bh}, dlgF_[static_cast<std::size_t>(i)], dlgFocus_ == i, BDlgF0 + i, hint, caretOn_);
+            y += bh + std::round(10 * s);
+        };
+        auto check = [&](int i, const char* name) {
+            ui::checkbox(p, hits_, dstyle_, {fx, y, fw, bh}, dlgChk_[static_cast<std::size_t>(i)], name, BDlgChk0 + i);
+            y += bh + std::round(4 * s);
+        };
+        if (table) {
+            field(0, "Rows", "3"); field(1, "Columns", "3"); field(2, "Caption", "optional"); field(3, "Label", "tab:results");
+            y += std::round(4 * s);
+            check(0, "First row is a header"); check(1, "Lines between cells"); check(2, "Centered"); check(3, "Floating table with caption");
+        } else if (figure) {
+            field(0, "Image file", "figures/plot.png");
+            const float listH = std::round(uiH() * 5 + 24 * s);
+            fill(fx, y, fw, listH, Color::rgb(0x07080a), 8 * s);
+            if (dlgImages_.empty()) p.labelCenter(fx + fw / 2, y, listH, root_.empty() ? "Open a project to pick from its images" : "No images in this project", theme::lineNum);
+            for (std::size_t i = 0; i < dlgImages_.size() && static_cast<float>(i) < 5; ++i) {
+                const Rect row{fx + 4 * s, y + 4 * s + static_cast<float>(i) * (uiH() + 4 * s), fw - 8 * s, uiH() + 4 * s};
+                hits_.add(row, BImgRow0 + static_cast<int>(i));
+                if (hits_.hot(BImgRow0 + static_cast<int>(i)) || dlgF_[0].text == dlgImages_[i]) fill(row, theme::sideSel, 5 * s);
+                p.label(row.x + 8 * s, row.y, row.h, dlgImages_[i], theme::text.mix(theme::dim, 0.3f), row.right() - 8 * s);
+            }
+            y += listH + std::round(12 * s);
+            field(1, "Caption", "optional"); field(2, "Label", "fig:plot"); field(3, "Width (% of text)", "80");
+        } else if (TextDocument* d = doc()) {
+            const analysis::WordStats st = analysis::countWords(d->buf.text());
+            const std::array<std::pair<std::string, int>, 9> rows = {{{"Words in text", st.words}, {"Words in headings", st.headingWords}, {"Words in captions", st.captionWords}, {"Total words", st.total()},
+                {"Letters and digits", st.characters}, {"Inline formulas", st.inlineMath}, {"Display formulas", st.displayMath}, {"Figures", st.figures}, {"Tables", st.tables}}};
+            for (std::size_t i = 0; i < rows.size(); ++i) {
+                const bool total = i == 3;
+                if (total) fill(lx, y + 1, r.w - std::round(48 * s), 1, Color::rgb(0xffffff, 14));
+                p.label(lx, y, uiH() + 6 * s, rows[i].first, total ? theme::text : theme::dim);
+                p.labelRight(r.right() - std::round(24 * s), y, uiH() + 6 * s, std::to_string(rows[i].second), total ? theme::accent : theme::text);
+                y += std::round(uiH() + 6 * s);
+            }
+        }
+        const float by = r.bottom() - bh - std::round(18 * s);
+        const float bw = std::round(110 * s);
+        if (dialog_ == DialogKind::WordCount) ui::button(p, hits_, dstyle_, {r.right() - std::round(24 * s) - bw, by, bw, bh}, "Close", BDlgOk, true);
+        else {
+            ui::button(p, hits_, dstyle_, {r.right() - std::round(24 * s) - bw, by, bw, bh}, "Insert", BDlgOk, true);
+            ui::button(p, hits_, dstyle_, {r.right() - std::round(24 * s) - 2 * bw - std::round(8 * s), by, bw, bh}, "Cancel", BDlgCancel, false);
         }
         return;
     }

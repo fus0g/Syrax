@@ -29,6 +29,7 @@ import darksister.util;
 import darksister.vulkan;
 import darksister.wayland;
 import darksister.widgets;
+import syrax.analysis;
 import syrax.compiler;
 import syrax.tex;
 import syrax.theme;
@@ -52,7 +53,10 @@ enum Btn : int {
     BTabProblems, BTabLog, BPanelHide, BPanelShow, BSideNewFile, BSideNewFolder, BSideRefresh, BSideHide,
     BPromptClose, BFindNext, BFindPrev, BFindCase, BReplaceOne, BReplaceAll,
     BOpenFolder, BOpenFile, BNewDoc, BTemplates, BReveal,
-    BDlgOk, BDlgCancel, BDlgDiscard, BDlgField, BDlgRow0 = 1000,   // template rows: BDlgRow0 + i
+    BSideTabFiles, BSideTabOutline, BSideTabSymbols, BMenuInsert, BMenuTools,
+    BDlgOk, BDlgCancel, BDlgDiscard, BDlgField, BDlgF0 = 900, BDlgChk0 = 950,   // wizard fields and check boxes: + i
+    BDlgRow0 = 1000,   // template rows: BDlgRow0 + i
+    BOutlineRow0 = 20000, BSymGroup0 = 29000, BSymbol0 = 30000, BImgRow0 = 40000,
     BProblemRow0 = 100000,                                          // problem rows: BProblemRow0 + i
 };
 
@@ -69,7 +73,7 @@ struct Tab {
 };
 
 enum class PromptKind { None, Find, Replace, GotoLine, NewFile, NewFolder, Rename };
-enum class DialogKind { None, Templates, Confirm, Message, Shortcuts };
+enum class DialogKind { None, Templates, Confirm, Message, Shortcuts, Table, Figure, WordCount };
 
 // What the confirm dialog will do once the user decides.
 struct PendingAction {
@@ -108,6 +112,15 @@ private:
     void backwardSearch(float px, float py);
     void refreshLabels();
     void refreshBib();
+    void rebuildDiags();
+    void runLint();
+    void rebuildOutline();
+    void format(std::string_view open, std::string_view close);   // wraps the selection (or an empty pair at the cursor)
+    void insertSnippet(std::string_view text);      // text at the cursor; a `{}` marks where the cursor goes
+    void exportZip();
+    void cleanAux();
+    void openWizard(DialogKind k);
+    void applyWizard();
     std::string findMainFile() const;
     void screenshot(const Options& opt);
 
@@ -164,6 +177,8 @@ private:
     void pillBox(const Rect& r, bool hot, Color fillHot);
     void drawTitleBar();
     void drawSidebar();
+    void drawOutline();
+    void drawSymbols();
     void drawEditorIsland();
     void drawTabStrip();
     void drawEditor(darksister::TextDocument& d);
@@ -242,12 +257,12 @@ private:
     darksister::ui::Minimap mini_;
     darksister::ui::ClickCounter clicks_;
     int hoverTab_ = -1, hoverClose_ = -1;
-    std::vector<std::string> labels_, bibKeys_;
+    std::vector<std::string> labels_, bibKeys_, diskLabels_;
     Clock::time_point diskCheck_ = Clock::now();
 
     // geometry and chrome
     struct Layout {
-        Rect title, status, side, sideHead, sideList, island, tabs, editor, minimap, pdf, pdfHead, pdfBody, panel, panelHead, panelBody, prompt;
+        Rect title, status, side, sideHead, sideTabs, sideList, island, tabs, editor, minimap, pdf, pdfHead, pdfBody, panel, panelHead, panelBody, prompt;
         Rect gapSide, gapPdf, gapPanel;       // the strips that resize the islands when dragged
         float gutterW = 0, textX = 0, textW = 0, rowH = 26, radius = 12, margin = 5;
         bool csd = false;
@@ -270,6 +285,21 @@ private:
     std::string message_;
     bool messageError_ = false;
     int hoverBtn_ = BNone;
+
+    // sidebar sections, analysis
+    int sideTab_ = 0;                                     // 0 files, 1 outline, 2 symbols
+    float outlineScroll_ = 0, symScroll_ = 0;
+    int symGroup_ = 0;
+    std::vector<analysis::OutlineItem> outline_;
+    std::uint64_t outlineVersion_ = 0;
+    const darksister::TextDocument* outlineDoc_ = nullptr;
+    std::vector<tex::Diagnostic> compileDiags_, lintDiags_;
+    std::uint64_t lintVersion_ = 0;
+    const darksister::TextDocument* lintDoc_ = nullptr;
+    std::vector<darksister::LineEdit> dlgF_;
+    int dlgFocus_ = 0;
+    std::array<bool, 4> dlgChk_{};
+    std::vector<std::string> dlgImages_;
 
     // compile and preview
     Compiler compiler_;

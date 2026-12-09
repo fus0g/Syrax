@@ -2,6 +2,10 @@
 // syrax.app / render - drawing a frame: the islands, the title bar, the status bar.
 module syrax.app;
 import std;
+import syrax.analysis;
+import syrax.compiler;
+import syrax.tex;
+import darksister.process;
 import darksister.codeview;
 import darksister.controls;
 import darksister.draw;
@@ -158,6 +162,8 @@ void App::drawTitleBar() {
     };
     textButton("File", BMenuFile);
     textButton("View", BMenuView);
+    textButton("Insert", BMenuInsert);
+    textButton("Tools", BMenuTools);
 
     // window controls (client-side decorations) and the compile cluster on the right
     float rx = t.right() - std::round(8 * s);
@@ -229,7 +235,7 @@ void App::drawSidebar() {
     const int isz = std::max(12, static_cast<int>(std::round(uiH() * 0.95f)));
     const float bs = std::round(head.h - 10 * s);
     float bx = head.right() - std::round(8 * s) - bs;
-    if (tree_.isOpen()) {
+    if (tree_.isOpen() && sideTab_ == 0) {
         for (const auto& [id, glyph] : {std::pair<int, char32_t>{BSideRefresh, mdi2::Refresh}, {BSideNewFolder, mdi2::FolderPlus}, {BSideNewFile, mdi2::FilePlus}}) {
             const Rect b{bx, head.y + (head.h - bs) / 2, bs, bs};
             hits_.add(b, id);
@@ -237,7 +243,13 @@ void App::drawSidebar() {
             bx -= bs + std::round(2 * s);
         }
     }
-    fill(head.x, head.bottom() - 1, head.w, 1, Color::rgb(0xffffff, 12));
+    {   // Files | Outline | Symbols
+        const auto rects = ui::pillTabs(p, head.x + std::round(10 * s), L_.sideTabs.y, L_.sideTabs.h, {"Files", "Outline", "Symbols"}, sideTab_, 14, mx_, my_, theme::text, theme::dim);
+        for (std::size_t i = 0; i < rects.size(); ++i) hits_.add(rects[i], BSideTabFiles + static_cast<int>(i));
+    }
+    fill(L_.sideTabs.x, L_.sideTabs.bottom() - 1, L_.sideTabs.w, 1, Color::rgb(0xffffff, 12));
+    if (sideTab_ == 1) { drawOutline(); return; }
+    if (sideTab_ == 2) { drawSymbols(); return; }
     if (!tree_.isOpen()) {
         const float bw = std::min(r.w - 2 * std::round(16 * s), std::round(200 * s)), bh = std::round(uiH() + 14 * s);
         const float bx0 = r.x + (r.w - bw) / 2;
@@ -279,6 +291,92 @@ void App::drawSidebar() {
                 const Color c = info.active || info.selected ? theme::text : theme::text.mix(theme::dim, 0.35f);
                 p.label(xIcon + static_cast<float>(fs2) + std::round(7 * s), y, tv.rowH, name, c, r.right() - std::round(8 * s));
             });
+}
+
+void App::drawOutline() {
+    const Rect& r = L_.sideList;
+    const float s = S();
+    auto p = painter();
+    TextDocument* d = doc();
+    if (outline_.empty()) {
+        p.labelCenter(r.x + r.w / 2, r.y, std::min(r.h, 90 * s), d ? "No sections yet" : "Open a LaTeX file", theme::dim);
+        if (d) p.labelCenter(r.x + r.w / 2, r.y + std::round(26 * s), std::min(r.h, 90 * s), "Use \\section{...} to add one", theme::lineNum);
+        return;
+    }
+    const float rowH = treeRowH();
+    const float maxS = std::max(0.0f, static_cast<float>(outline_.size()) * rowH + 8 * s - r.h);
+    outlineScroll_ = std::clamp(outlineScroll_, 0.0f, maxS);
+    int active = -1;   // the last entry at or above the cursor
+    if (d) for (std::size_t i = 0; i < outline_.size(); ++i) if (outline_[i].line <= d->cursor.line) active = static_cast<int>(i);
+    const int isz = static_cast<int>(std::round(uiH() * 0.9f));
+    for (std::size_t i = 0; i < outline_.size(); ++i) {
+        const float y = r.y + 4 * s + static_cast<float>(i) * rowH - outlineScroll_;
+        if (y + rowH < r.y || y > r.bottom()) continue;
+        const auto& it = outline_[i];
+        const Rect row{r.x + std::round(6 * s), y, r.w - std::round(12 * s), rowH};
+        const bool vis = y >= r.y && y + rowH <= r.bottom();
+        const int id = BOutlineRow0 + static_cast<int>(i);
+        if (vis) hits_.add(row, id);
+        const bool figure = it.kind == analysis::OutlineItem::Kind::Figure || it.kind == analysis::OutlineItem::Kind::Table;
+        if (static_cast<int>(i) == active) fill(row, theme::sideSel, 6 * s);
+        else if (vis && hits_.hot(id)) fill(row, theme::sideHover, 6 * s);
+        const float x = row.x + std::round(8 * s) + static_cast<float>(it.level) * std::round(12 * s);
+        icon(x, y + (rowH - static_cast<float>(isz)) / 2, isz, figure ? (it.kind == analysis::OutlineItem::Kind::Figure ? mdi::Image : mdi::Doc) : (it.level <= 1 ? mdi::Folder : mdi::Code),
+             figure ? Color::rgb(0x6aab73) : (it.level <= 1 ? Color::rgb(0xc9a56a) : theme::dim));
+        p.label(x + static_cast<float>(isz) + std::round(6 * s), y, rowH, it.title, static_cast<int>(i) == active ? theme::text : (figure ? theme::dim : theme::text.mix(theme::dim, 0.3f)), row.right() - 6 * s);
+    }
+    if (maxS > 0) p.scrollbar(ui::scrollThumb(r.right() - 8 * s, 5 * s, r.y, r.h, static_cast<float>(outline_.size()) * rowH, outlineScroll_, maxS, 24 * s));
+}
+
+void App::drawSymbols() {
+    const Rect& r = L_.sideList;
+    const float s = S();
+    auto p = painter();
+    const auto& groups = analysis::symbolGroups();
+    symGroup_ = std::clamp(symGroup_, 0, static_cast<int>(groups.size()) - 1);
+    // group chips, wrapping
+    float x = r.x + std::round(8 * s), y = r.y + std::round(8 * s);
+    const float chipH = std::round(uiH() + 8 * s);
+    for (std::size_t i = 0; i < groups.size(); ++i) {
+        const float w = uiW(groups[i].name) + std::round(18 * s);
+        if (x + w > r.right() - 8 * s && x > r.x + 9 * s) { x = r.x + std::round(8 * s); y += chipH + std::round(4 * s); }
+        const Rect c{x, y, w, chipH};
+        const int id = BSymGroup0 + static_cast<int>(i);
+        hits_.add(c, id);
+        const bool on = static_cast<int>(i) == symGroup_;
+        if (on) fill(c, theme::accent.alpha(50), chipH / 2);
+        else pillBox(c, hits_.hot(id), Color::rgb(0x23252b));
+        p.labelCenter(c.x + c.w / 2, c.y, c.h, groups[i].name, on ? theme::accent : theme::dim);
+        x += w + std::round(5 * s);
+    }
+    y += chipH + std::round(10 * s);
+    const Rect grid{r.x, y, r.w, r.bottom() - y - std::round(uiH() + 14 * s)};
+    const float cell = std::round(40 * s);
+    const int cols = std::max(1, static_cast<int>((grid.w - 12 * s) / cell));
+    const float gx = r.x + std::round((r.w - static_cast<float>(cols) * cell) / 2);
+    const auto& syms = groups[static_cast<std::size_t>(symGroup_)].symbols;
+    const int rowsN = (static_cast<int>(syms.size()) + cols - 1) / cols;
+    const float maxS = std::max(0.0f, static_cast<float>(rowsN) * cell - grid.h);
+    symScroll_ = std::clamp(symScroll_, 0.0f, maxS);
+    std::string hint = "Click a symbol to insert it";
+    for (std::size_t i = 0; i < syms.size(); ++i) {
+        const float cx = gx + static_cast<float>(static_cast<int>(i) % cols) * cell;
+        const float cy = grid.y + static_cast<float>(static_cast<int>(i) / cols) * cell - symScroll_;
+        if (cy + cell < grid.y || cy > grid.bottom()) continue;
+        const Rect c{cx + 2 * s, cy + 2 * s, cell - 4 * s, cell - 4 * s};
+        const bool vis = cy >= grid.y && cy + cell <= grid.bottom();
+        const int id = BSymbol0 + static_cast<int>(i);
+        if (vis) hits_.add(c, id);
+        const bool hot = vis && hits_.hot(id);
+        pillBox(c, hot, Color::rgb(0x23252b));
+        const std::string& g = syms[i].glyph;
+        const float gw = uiW(g);
+        p.label(c.x + (c.w - gw) / 2, c.y, c.h, g, hot ? theme::text : theme::text.mix(theme::dim, 0.2f));
+        if (hot) hint = syms[i].command + (syms[i].note.empty() ? "" : "   (" + syms[i].note + ")");
+    }
+    fill(r.x, grid.bottom(), r.w, r.bottom() - grid.bottom(), theme::sideBg);
+    fill(r.x + 8 * s, grid.bottom(), r.w - 16 * s, 1, Color::rgb(0xffffff, 12));
+    p.label(r.x + std::round(12 * s), grid.bottom(), r.bottom() - grid.bottom(), hint, theme::dim, r.right() - 8 * s);
 }
 
 // ------------------------------------------------------------------------------------------------ editor island
@@ -502,8 +600,10 @@ void App::drawPanel() {
     ui::iconAction(p, closeB, mdi::Close, hits_.hot(BPanelHide), theme::dim);
     if (!diags_.empty()) {
         float x = rects.empty() ? L_.panelHead.x : rects.back().right() + std::round(14 * s);
+        if (x + 260 * s < closeB.x) {
         if (errs) { fill(x, L_.panelHead.y + (L_.panelHead.h - 8 * s) / 2, 8 * s, 8 * s, theme::danger, 4 * s); x = label(x + 14 * s, L_.panelHead, std::format("{} error{}", errs, errs == 1 ? "" : "s"), theme::dim) + std::round(14 * s); }
         if (warns) { fill(x, L_.panelHead.y + (L_.panelHead.h - 8 * s) / 2, 8 * s, 8 * s, theme::warning, 4 * s); label(x + 14 * s, L_.panelHead, std::format("{} warning{}", warns, warns == 1 ? "" : "s"), theme::dim); }
+        }
     }
     fill(L_.panelHead.x, L_.panelHead.bottom() - 1, L_.panelHead.w, 1, Color::rgb(0xffffff, 12));
     const Rect body = L_.panelBody;

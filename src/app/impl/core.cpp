@@ -4,6 +4,10 @@ module;
 #include <unistd.h>
 module syrax.app;
 import std;
+import syrax.analysis;
+import syrax.compiler;
+import syrax.tex;
+import darksister.process;
 import darksister.codeview;
 import darksister.draw;
 import darksister.geometry;
@@ -133,6 +137,10 @@ bool App::update(Clock::time_point now, float dt) {
     if (focused_ && now - blinkAt_ > std::chrono::milliseconds(530)) { caretOn_ = !caretOn_; blinkAt_ = now; dirty_ = true; }
     if (!message_.empty() && now > msgUntil_) { message_.clear(); dirty_ = true; }
     if (!marks_.empty() && now > markUntil_) { marks_.clear(); dirty_ = true; }
+    if (TextDocument* d = doc()) {
+        if (d != outlineDoc_ || d->buf.version() != outlineVersion_) { rebuildOutline(); dirty_ = true; }
+        if ((d != lintDoc_ || d->buf.version() != lintVersion_) && now - lastEdit_ > std::chrono::milliseconds(600)) runLint();
+    } else if (lintDoc_ || outlineDoc_) { lintDoc_ = outlineDoc_ = nullptr; lintDiags_.clear(); outline_.clear(); rebuildDiags(); }
     if (compiling_) {
         if (auto r = compiler_.poll()) finishCompile(std::move(*r));
         dirty_ = true;
@@ -205,15 +213,52 @@ std::string App::findMainFile() const {
 }
 
 void App::refreshLabels() {
-    labels_.clear();
+    labels_ = diskLabels_;
     for (const auto& t : tabs_) {
         if (!t->doc || !t->path.ends_with(".tex")) continue;
         for (auto& l : tex::scanLabels(t->doc->buf.text())) if (!std::ranges::contains(labels_, l)) labels_.push_back(std::move(l));
     }
 }
 
+void App::rebuildDiags() {
+    diags_ = compileDiags_;
+    for (const auto& d : lintDiags_) {   // what the engine already reported for the same line is not repeated
+        const bool dup = std::ranges::any_of(compileDiags_, [&](const tex::Diagnostic& c) { return c.line == d.line && fs::path(c.file).filename() == fs::path(d.file).filename() && c.severity == tex::Severity::Error; });
+        if (!dup) diags_.push_back(d);
+    }
+    dirty_ = true;
+}
+
+void App::runLint() {
+    lintDiags_.clear();
+    TextDocument* d = doc();
+    lintDoc_ = d;
+    if (!d) { rebuildDiags(); return; }
+    lintVersion_ = d->buf.version();
+    const bool isTex = d->path.empty() || d->path.ends_with(".tex");
+    if (isTex) {
+        refreshLabels();
+        analysis::LintContext ctx;
+        ctx.file = d->path;
+        ctx.labels = &labels_;
+        ctx.bibKeys = &bibKeys_;
+        lintDiags_ = analysis::lint(d->buf.text(), ctx);
+    }
+    rebuildDiags();
+}
+
+void App::rebuildOutline() {
+    TextDocument* d = doc();
+    outlineDoc_ = d;
+    outline_.clear();
+    if (!d) return;
+    outlineVersion_ = d->buf.version();
+    if (d->path.empty() || d->path.ends_with(".tex") || d->path.ends_with(".sty") || d->path.ends_with(".cls")) outline_ = analysis::scanOutline(d->buf.text());
+}
+
 void App::refreshBib() {
     bibKeys_.clear();
+    diskLabels_.clear();
     if (root_.empty()) return;
     std::error_code ec;
     int seen = 0;
@@ -222,6 +267,12 @@ void App::refreshBib() {
         if (it.depth() > 3 || ++seen > 5000) break;
         const std::string name = it->path().filename().string();
         if (it->is_directory(ec) && (name.starts_with(".") || name == "build" || name == "node_modules")) { it.disable_recursion_pending(); continue; }
+        if (it->is_regular_file(ec) && it->path().extension() == ".tex") {
+            std::error_code e2;
+            if (fs::file_size(it->path(), e2) < (4u << 20))
+                if (auto text = readFile(it->path()))
+                    for (auto& l : tex::scanLabels(*text)) if (!std::ranges::contains(diskLabels_, l)) diskLabels_.push_back(std::move(l));
+        }
         if (it->is_regular_file(ec) && it->path().extension() == ".bib") {
             if (auto text = readFile(it->path()))
                 for (auto& k : tex::scanBibKeys(*text)) if (!std::ranges::contains(bibKeys_, k)) bibKeys_.push_back(std::move(k));
@@ -256,10 +307,11 @@ void App::finishCompile(CompileResult r) {
     compiling_ = false;
     everCompiled_ = true;
     lastOk_ = false;
-    if (!r.error.empty()) { setMessage(r.error, true, 8); panelShown_ = true; panelTab_ = 1; lastLog_ = r.error; diags_.clear(); return; }
+    if (!r.error.empty()) { setMessage(r.error, true, 8); panelShown_ = true; panelTab_ = 1; lastLog_ = r.error; compileDiags_.clear(); rebuildDiags(); return; }
     lastLog_ = std::move(r.log);
     lastMs_ = r.ms;
-    diags_ = tex::parseLog(lastLog_);
+    compileDiags_ = tex::parseLog(lastLog_);
+    rebuildDiags();
     const bool errors = std::ranges::any_of(diags_, [](const tex::Diagnostic& d) { return d.severity == tex::Severity::Error; });
     lastOk_ = r.success && !errors;
     if (!r.pdf.empty()) loadPdf(r.pdf);
@@ -354,6 +406,24 @@ void App::command(std::string_view c) {
     else if (c == "prev-tab") { if (!tabs_.empty()) { cur_ = (cur_ + static_cast<int>(tabs_.size()) - 1) % static_cast<int>(tabs_.size()); closeCompletion(); } }
     else if (c == "shortcuts") openDialog(DialogKind::Shortcuts);
     else if (c == "reveal") revealCurrent();
+    else if (c == "bold") format("\\textbf{", "}");
+    else if (c == "italic") format("\\textit{", "}");
+    else if (c == "underline") format("\\underline{", "}");
+    else if (c == "emph") format("\\emph{", "}");
+    else if (c == "mono") format("\\texttt{", "}");
+    else if (c == "math-inline") format("$", "$");
+    else if (c == "math-display") format("\\[\n  ", "\n\\]");
+    else if (c == "itemize") insertSnippet("\\begin{itemize}\n  \\item \x01\n\\end{itemize}\n");
+    else if (c == "enumerate") insertSnippet("\\begin{enumerate}\n  \\item \x01\n\\end{enumerate}\n");
+    else if (c == "insert-table") openWizard(DialogKind::Table);
+    else if (c == "insert-figure") openWizard(DialogKind::Figure);
+    else if (c == "wordcount") openWizard(DialogKind::WordCount);
+    else if (c == "check") { runLint(); panelShown_ = true; panelTab_ = 0; setMessage(lintDiags_.empty() ? "No problems found in this file" : std::format("{} problem{} found", lintDiags_.size(), lintDiags_.size() == 1 ? "" : "s"), !lintDiags_.empty()); }
+    else if (c == "export-zip") exportZip();
+    else if (c == "clean-aux") cleanAux();
+    else if (c == "side-files") { sidebar_ = true; sideTab_ = 0; }
+    else if (c == "side-outline") { sidebar_ = true; sideTab_ = 1; }
+    else if (c == "side-symbols") { sidebar_ = true; sideTab_ = 2; }
     else if (c == "font-bigger" || c == "font-smaller" || c == "font-reset") {
         codePx_ = c == "font-reset" ? 15.0f : std::clamp(codePx_ + (c == "font-bigger" ? 1.0f : -1.0f), 9.0f, 32.0f);
         font_.setSizes(codePx_ * scale_, 14.0f * scale_);
@@ -434,6 +504,86 @@ int run(int argc, char** argv) {
     }
     App app;
     return app.run(opt);
+}
+
+}  // namespace syrax
+
+// ------------------------------------------------------------------------------------------------ editing helpers and project tools
+
+namespace syrax {
+
+void App::format(std::string_view open, std::string_view close) {
+    TextDocument* d = doc();
+    if (!d) return;
+    d->buf.breakGroup();
+    if (d->hasSelection()) {
+        const Pos a = d->selBegin();
+        const std::string sel = d->selectedText();
+        d->replaceSelection(std::string(open) + sel + std::string(close));
+        (void)a;
+    } else {
+        const Pos at = d->cursor;
+        d->replaceSelection(std::string(open) + std::string(close));
+        // the cursor goes between the two halves; `open` may span lines
+        int line = at.line, col = at.col;
+        for (const char ch : open) { if (ch == '\n') { ++line; col = 0; } else ++col; }
+        d->setCursor({line, col});
+    }
+    d->buf.breakGroup();
+    ensureCursorVisible(*d);
+    lastEdit_ = Clock::now();
+}
+
+void App::insertSnippet(std::string_view text) {
+    TextDocument* d = doc();
+    if (!d) return;
+    const std::string& cl = d->buf.line(d->selBegin().line);
+    const std::size_t fi = cl.find_first_not_of(" \t");
+    const std::string indent = cl.substr(0, fi == std::string::npos ? cl.size() : fi);
+    std::string out;
+    int line = 0, col = 0, markLine = -1, markCol = 0;
+    for (const char ch : text) {
+        if (ch == '\x01') { markLine = line; markCol = col; continue; }
+        out += ch;
+        if (ch == '\n') { out += indent; ++line; col = static_cast<int>(indent.size()); } else ++col;
+    }
+    const Pos at = d->selBegin();
+    d->buf.breakGroup();
+    d->replaceSelection(out);
+    if (markLine >= 0) d->setCursor({at.line + markLine, markLine == 0 ? at.col + markCol : markCol});
+    d->buf.breakGroup();
+    ensureCursorVisible(*d);
+    lastEdit_ = Clock::now();
+    caret_.doc = nullptr;
+}
+
+void App::exportZip() {
+    if (root_.empty()) { setMessage("Open a project folder first", true); return; }
+    const fs::path root = root_;
+    const std::string name = root.filename().string() + ".zip";
+    ProcessOptions o;
+    o.argv = {"zip", "-r", "-q", name, ".", "-x", "*.aux", "*.log", "*.out", "*.toc", "*.synctex.gz", "*.zip", ".git/*", "build/*", "*.fls", "*.fdb_latexmk", "*.bbl", "*.blg"};
+    o.cwd = root.string();
+    const auto r = Process::runCapture(o, 60000);
+    if (!r.error.empty() || r.exitCode != 0) { setMessage(r.error.empty() ? "zip failed: " + r.output : r.error, true, 8); return; }
+    tree_.refresh();
+    setMessage("Saved " + (root / name).string());
+}
+
+void App::cleanAux() {
+    if (root_.empty()) { setMessage("Open a project folder first", true); return; }
+    static const std::unordered_set<std::string> exts = {".aux", ".log", ".out", ".toc", ".bbl", ".blg", ".fls", ".fdb_latexmk", ".lof", ".lot", ".nav", ".snm", ".vrb", ".xdv", ".run.xml", ".bcf", ".idx", ".ilg", ".ind"};
+    std::error_code ec;
+    int n = 0;
+    for (auto it = fs::recursive_directory_iterator(root_, fs::directory_options::skip_permission_denied, ec); it != fs::recursive_directory_iterator(); it.increment(ec)) {
+        if (ec) break;
+        const std::string name = it->path().filename().string();
+        if (it->is_directory(ec) && (name.starts_with(".") || name == "build" || name == "node_modules")) { it.disable_recursion_pending(); continue; }
+        if (!it->is_regular_file(ec)) continue;
+        if (exts.contains(it->path().extension().string()) || name.ends_with(".synctex.gz") || name.ends_with(".synctex")) { if (fs::remove(it->path(), ec)) ++n; }
+    }
+    tree_.refresh();
+    setMessage(n ? std::format("Removed {} auxiliary file{}", n, n == 1 ? "" : "s") : "Nothing to clean");
 }
 
 }  // namespace syrax
