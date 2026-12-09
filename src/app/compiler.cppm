@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: MIT
+// syrax.compiler - runs the Tectonic TeX engine on a document in the background and reports what came out.
+export module syrax.compiler;
+import std;
+import darksister.process;
+
+export namespace syrax {
+
+struct CompileResult {
+    bool success = false;
+    std::string pdf, synctex;   // paths of the files written (empty when absent)
+    std::string log;            // everything the engine printed
+    long long ms = 0;
+    std::string error;          // the engine could not be run at all
+};
+
+class Compiler {
+public:
+    // The tectonic binary: next to the program (bin/tectonic), beside it, or on PATH. Empty when there is none.
+    static std::string findEngine();
+    // Where the offline TeX bundle lives when one ships with the program (bundle/cache next to it); empty to use Tectonic's own cache.
+    static std::string findCacheDir();
+
+    bool running() const { return proc_ != nullptr; }
+    // Starts compiling `texFile`, writing into `outDir` (default: its folder). A run in progress is cancelled first.
+    bool start(const std::string& texFile, const std::string& outDir = {});
+    void cancel();
+    // File descriptor to watch for output while running (-1 when idle).
+    int fd() const { return proc_ ? proc_->outFd() : -1; }
+    // Collects output; returns the result once the run has finished.
+    std::optional<CompileResult> poll();
+    const std::string& liveLog() const { return log_; }
+    const std::string& texFile() const { return tex_; }
+
+private:
+    std::unique_ptr<darksister::Process> proc_;
+    std::string log_, tex_, outDir_, error_;
+    std::chrono::steady_clock::time_point t0_;
+};
+
+}  // namespace syrax

@@ -1,0 +1,409 @@
+// SPDX-License-Identifier: MIT
+// syrax.app / input - keys, pointer, wheel.
+module syrax.app;
+import std;
+import darksister.codeview;
+import darksister.controls;
+import darksister.geometry;
+import darksister.input;
+import darksister.syntax;
+import darksister.textdocument;
+import darksister.util;
+import darksister.widgets;
+
+using namespace darksister;
+namespace fs = std::filesystem;
+
+namespace syrax {
+
+// ------------------------------------------------------------------------------------------------ keys
+
+bool App::shortcut(const KeyEvent& k) {
+    if (k.key == Key::F1) { command("shortcuts"); return true; }
+    if (k.key == Key::F5) { command("compile"); return true; }
+    if (!k.ctrl || k.super) return false;
+    if (k.key == Key::Enter && !k.alt) { command("compile"); return true; }
+    if (k.key == Key::Tab) { command(k.shift ? "prev-tab" : "next-tab"); return true; }
+    if (k.key == Key::PageDown) { command("next-tab"); return true; }
+    if (k.key == Key::PageUp) { command("prev-tab"); return true; }
+    if (k.key != Key::Char) return false;
+    if (k.alt) {
+        switch (k.ch) {
+            case 'j': command("sync"); return true;
+            case 'p': command("toggle-pdf"); return true;
+            case 'o': command("open-file"); return true;
+            case 'm': command("set-main"); return true;
+            default: return false;
+        }
+    }
+    switch (k.ch) {
+        case 's': command(k.shift ? "save-all" : "save"); return true;
+        case 'o': command(k.shift ? "open-file" : "open-folder"); return true;
+        case 'n': command(k.shift ? "templates" : "new-file"); return true;
+        case 'b': command("toggle-sidebar"); return true;
+        case 'j': command("toggle-panel"); return true;
+        case 'g': command("goto"); return true;
+        case 'f': command("find"); return true;
+        case 'h': command("replace"); return true;
+        case 'w': command(k.shift ? "close-all" : "close-tab"); return true;
+        case 'q': command("quit"); return true;
+        case ' ': updateCompletion(true); return true;
+        case '=': case '+': command("font-bigger"); return true;
+        case '-': command("font-smaller"); return true;
+        case '0': command("font-reset"); return true;
+        default: return false;
+    }
+}
+
+void App::onKey(const KeyEvent& k) {
+    caretOn_ = true;
+    blinkAt_ = Clock::now();
+    if (menu_.open) {
+        const auto r = menu_.key(k);
+        if (r == ui::Menu::KeyResult::Close) menu_.open = false;
+        else if (r == ui::Menu::KeyResult::Activate && menu_.hover >= 0) { const int id = menu_.items[static_cast<std::size_t>(menu_.hover)].id; menu_.open = false; menuCommand(id); }
+        return;
+    }
+    if (dialog_ != DialogKind::None) { dialogKey(k); return; }
+    if (promptKind_ != PromptKind::None && promptKey(k)) return;
+    if (shortcut(k)) return;
+    if (compOpen_ && completionKey(k)) return;
+    editorKey(k);
+}
+
+// Enter after \begin{x} also writes \end{x}; Enter at the end of an \item starts the next one.
+bool App::smartEnter(TextDocument& d) {
+    if (d.hasSelection()) return false;
+    const std::string line = d.buf.line(d.cursor.line);
+    if (d.cursor.col != static_cast<int>(line.size())) return false;
+    const std::size_t first = line.find_first_not_of(" \t");
+    if (first == std::string::npos) return false;
+    const std::string indent = line.substr(0, first);
+    const std::string_view body = std::string_view(line).substr(first);
+    if (body.starts_with("\\begin{")) {
+        const auto close = body.find('}');
+        if (close == std::string_view::npos) return false;
+        const std::string env(body.substr(7, close - 7));
+        // already closed further down? then only break the line
+        for (int l = d.cursor.line + 1; l < std::min(d.buf.lineCount(), d.cursor.line + 200); ++l) {
+            const std::string& t = d.buf.line(l);
+            if (t.find("\\end{" + env + "}") != std::string::npos) return false;
+            if (t.find("\\begin{" + env + "}") != std::string::npos) break;
+        }
+        const std::string unit = d.indentUnit();
+        const std::string mid = "\n" + indent + (env == "document" ? std::string() : unit);
+        const Pos at = d.cursor;
+        d.buf.breakGroup();
+        d.replaceSelection(mid + "\n" + indent + "\\end{" + env + "}");
+        d.setCursor({at.line + 1, static_cast<int>(mid.size()) - 1});
+        return true;
+    }
+    if (body.starts_with("\\item")) {
+        if (body == "\\item" || body == "\\item ") {   // an empty item ends the list
+            d.select({d.cursor.line, 0}, {d.cursor.line, static_cast<int>(line.size())});
+            d.replaceSelection(indent);
+            d.newline();
+            return true;
+        }
+        d.buf.breakGroup();
+        d.replaceSelection("\n" + indent + "\\item ");
+        return true;
+    }
+    return false;
+}
+
+void App::editorKey(const KeyEvent& k) {
+    TextDocument* d = doc();
+    if (!d) return;
+    const std::uint64_t before = d->buf.version();
+    const Pos curBefore = d->cursor;
+    bool used = false;
+    if (k.key == Key::Enter && !k.ctrl && !k.alt && !k.shift && smartEnter(*d)) used = true;
+    if (!used) {
+        const ui::EditorClipboard clip{[this] { return win_.clipboard(); }, [this](const std::string& t) { win_.setClipboard(t); }};
+        used = ui::editorKey(*d, k, static_cast<int>(L_.editor.h / lh()), clip);
+    }
+    if (!used) return;
+    ensureCursorVisible(*d);
+    clampScroll(*d);
+    if (d->buf.version() != before) {
+        lastEdit_ = Clock::now();
+        if (d->path.ends_with(".tex") || d->path.empty()) {
+            // labels change as the user types: refresh them cheaply, only when the line had a \label
+            if (d->buf.line(d->cursor.line).find("\\label") != std::string::npos || d->buf.version() % 40 == 0) refreshLabels();
+        }
+    }
+    if (d->buf.version() != before || d->cursor.line != curBefore.line || d->cursor.col != curBefore.col) {
+        if (k.key == Key::Char || k.key == Key::Backspace || (!k.text.empty() && !k.ctrl)) updateCompletion();
+        else closeCompletion();
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ pointer
+
+Edge App::edgeAt(float x, float y) const {
+    if (!L_.csd || win_.maximized() || win_.fullscreen()) return Edge::None;
+    const float W = static_cast<float>(physical(wLog_, scale_)), H = static_cast<float>(physical(hLog_, scale_));
+    const float b = std::round(5 * scale_);
+    const bool l = x < b, r = x >= W - b, t = y < b, bt = y >= H - b;
+    if (t && l) return Edge::TopLeft;
+    if (t && r) return Edge::TopRight;
+    if (bt && l) return Edge::BottomLeft;
+    if (bt && r) return Edge::BottomRight;
+    if (t) return Edge::Top;
+    if (bt) return Edge::Bottom;
+    if (l) return Edge::Left;
+    if (r) return Edge::Right;
+    return Edge::None;
+}
+
+void App::updateCursor() {
+    Cursor c = Cursor::Default;
+    switch (edgeAt(mx_, my_)) {
+        case Edge::Top: c = Cursor::ResizeN; break;
+        case Edge::Bottom: c = Cursor::ResizeS; break;
+        case Edge::Left: c = Cursor::ResizeW; break;
+        case Edge::Right: c = Cursor::ResizeE; break;
+        case Edge::TopLeft: c = Cursor::ResizeNW; break;
+        case Edge::TopRight: c = Cursor::ResizeNE; break;
+        case Edge::BottomLeft: c = Cursor::ResizeSW; break;
+        case Edge::BottomRight: c = Cursor::ResizeSE; break;
+        default:
+            if (menu_.open || dialog_ != DialogKind::None) c = hits_.hover >= 0 ? Cursor::Hand : Cursor::Default;
+            else if (drag_ == Drag::GapSide || drag_ == Drag::GapPdf || L_.gapSide.contains(mx_, my_) || L_.gapPdf.contains(mx_, my_)) c = Cursor::ResizeW;
+            else if (drag_ == Drag::GapPanel || L_.gapPanel.contains(mx_, my_)) c = Cursor::ResizeN;
+            else if (hits_.hover >= 0) c = Cursor::Hand;
+            else if (doc() && L_.editor.contains(mx_, my_) && mx_ >= L_.textX && !L_.minimap.contains(mx_, my_)) c = Cursor::Text;
+            else if (L_.pdfBody.contains(mx_, my_) && pages_.isOpen()) c = Cursor::Hand;
+    }
+    win_.setCursor(c);
+}
+
+void App::onMove(float x, float y) {
+    mx_ = x; my_ = y;
+    dirty_ = true;
+    hits_.pointerMoved(x, y);
+    if (menu_.open) { menu_.hover = menu_.itemAt(x, y, S()); updateCursor(); return; }
+    hoverTab_ = L_.tabs.contains(x, y) ? bar_.tabAt(x, y) : -1;
+    hoverClose_ = hoverTab_ >= 0 && bar_.onClose(hoverTab_, x, y) ? hoverTab_ : -1;
+    treeHover_ = L_.sideList.contains(x, y) && tree_.isOpen() ? ui::TreeView{.rowH = treeRowH()}.rowAt(L_.sideList, treeScroll_, x, y, static_cast<int>(tree_.rows().size())) : -1;
+    problemHover_ = -1;
+    TextDocument* d = doc();
+    switch (drag_) {
+        case Drag::Select: if (d) { ui::dragSelect(*d, L_.editor, lh(), posAt(*d, x, y), y); ensureCursorVisible(*d); } break;
+        case Drag::Minimap: if (d) d->targetY = mini_.jumpTarget(*d, L_.minimap, S(), maxScroll(*d), lh(), L_.editor.h, y); break;
+        case Drag::Scrollbar: if (d) d->targetY = ui::scrollbarDragTarget(L_.editor, maxScroll(*d), y); break;
+        case Drag::GapSide: sideW_ = std::clamp((x - L_.margin - dragOffX_) / S(), 150.0f, 600.0f); break;
+        case Drag::GapPdf: {
+            const float W = static_cast<float>(physical(wLog_, scale_));
+            pdfW_ = std::clamp((W - L_.margin - x - dragOffX_) / S(), 240.0f, 1600.0f);
+            break;
+        }
+        case Drag::GapPanel: panelH_ = std::clamp((static_cast<float>(physical(hLog_, scale_)) - (L_.status.h) - y - dragOffY_) / S(), 90.0f, 800.0f); break;
+        case Drag::PdfPan: {
+            view_.scroll -= y - pdfDragY_; view_.scrollX -= x - pdfDragX_;
+            view_.clamp();
+            pdfDragX_ = x; pdfDragY_ = y;
+            break;
+        }
+        case Drag::Panel:
+            if (logSel_.dragging && panelTab_ == 1 && !logLines_.empty()) {
+                const auto [row, col] = logView_.posAt(L_.panelBody, S(), lh(), cw(), static_cast<int>(logLines_.size()), [&](int i) { return logLines_[static_cast<std::size_t>(i)]; }, x, y);
+                logSel_.extend(row, col, x, y, S());
+            }
+            break;
+        default: break;
+    }
+    updateCursor();
+}
+
+void App::pressInEditor(bool shift) {
+    TextDocument* d = doc();
+    if (!d) return;
+    if (ui::Minimap::hit(L_.minimap, S(), mx_, my_)) { drag_ = Drag::Minimap; d->targetY = mini_.jumpTarget(*d, L_.minimap, S(), maxScroll(*d), lh(), L_.editor.h, my_); return; }
+    if (ui::inScrollbar(L_.editor, S(), maxScroll(*d), mx_, my_) && mx_ > L_.minimap.right() - 14 * S() - 1) { drag_ = Drag::Scrollbar; d->targetY = ui::scrollbarDragTarget(L_.editor, maxScroll(*d), my_); return; }
+    if (mx_ < L_.textX && my_ >= L_.editor.y) {   // the gutter: select the line
+        const Pos at = posAt(*d, L_.textX + 1, my_);
+        d->selectLine(at.line);
+        drag_ = Drag::None;
+        return;
+    }
+    if (ui::pressInText(*d, posAt(*d, mx_, my_), shift, clicks_, mx_, my_, S())) drag_ = Drag::Select;
+    closeCompletion();
+    blinkAt_ = Clock::now();
+    caretOn_ = true;
+}
+
+void App::onButton(Button b, bool pressed) {
+    if (!pressed) {
+        if (drag_ == Drag::Panel && logSel_.dragging) { logSel_.dragging = false; if (logSel_.moved) win_.setClipboard(ui::selectedRows(logSel_, [&](int i) { return logLines_[static_cast<std::size_t>(i)]; }, static_cast<int>(logLines_.size()))); }
+        if (drag_ == Drag::GapSide || drag_ == Drag::GapPdf || drag_ == Drag::GapPanel) saveSettings();
+        drag_ = Drag::None;
+        return;
+    }
+    // a menu swallows the press that is not on it
+    if (menu_.open) {
+        const int i = menu_.itemAt(mx_, my_, S());
+        const bool inside = menu_.rect.contains(mx_, my_);
+        if (i >= 0 && b == Button::Left) { const int id = menu_.items[static_cast<std::size_t>(i)].id; menu_.open = false; menuCommand(id); return; }
+        menu_.open = false;
+        if (inside) return;
+        const int hit = hits_.at(mx_, my_);
+        if (hit == BMenuFile || hit == BMenuView) return;   // clicking the button that opened it closes it
+    }
+    if (dialog_ != DialogKind::None) {
+        const auto pr = hits_.press(mx_, my_);
+        if (b == Button::Left) dialogClick(pr.id, pr.doubleClick);
+        return;
+    }
+    if (b == Button::Left) {
+        if (const Edge e = edgeAt(mx_, my_); e != Edge::None) { win_.startResize(e); return; }
+    }
+    const auto pr = hits_.press(mx_, my_);
+    if (b == Button::Right) {
+        if (L_.sideList.contains(mx_, my_) && tree_.isOpen()) {
+            const int i = ui::TreeView{.rowH = treeRowH()}.rowAt(L_.sideList, treeScroll_, mx_, my_, static_cast<int>(tree_.rows().size()));
+            if (i >= 0) tree_.select(tree_.rows()[static_cast<std::size_t>(i)].node->path.string());
+            openTreeMenu(mx_, my_);
+        } else if (L_.tabs.contains(mx_, my_)) {
+            const int i = bar_.tabAt(mx_, my_);
+            if (i >= 0) { cur_ = i; menuTarget_.clear(); openMenu(-2, {mx_, my_, 0, 0}); }
+        }
+        return;
+    }
+    if (b == Button::Middle) {
+        if (L_.tabs.contains(mx_, my_)) { const int i = bar_.tabAt(mx_, my_); if (i >= 0) requestClose(i); }
+        return;
+    }
+    // chrome buttons
+    if (pr.id >= 0) { click(pr.id, pr.doubleClick); return; }
+    // the title bar drags the window
+    if (L_.title.contains(mx_, my_)) {
+        if (pr.doubleClick || clicks_.press(mx_, my_, S()) == 2) win_.toggleMaximize();
+        else win_.startMove();
+        return;
+    }
+    // dividers
+    if (L_.gapSide.contains(mx_, my_) || (L_.side.w > 0 && std::abs(mx_ - L_.side.right() - L_.margin / 2) < 4 * S() && my_ > L_.side.y)) { drag_ = Drag::GapSide; dragOffX_ = mx_ - L_.side.right() - L_.margin / 2; dragOffX_ = 0; return; }
+    if (L_.gapPdf.contains(mx_, my_)) { drag_ = Drag::GapPdf; dragOffX_ = 0; return; }
+    if (L_.gapPanel.contains(mx_, my_)) { drag_ = Drag::GapPanel; dragOffY_ = 0; return; }
+    // tabs
+    if (L_.tabs.contains(mx_, my_)) {
+        const int i = bar_.tabAt(mx_, my_);
+        if (i >= 0) { if (bar_.onClose(i, mx_, my_)) requestClose(i); else { cur_ = i; closeCompletion(); caret_.doc = nullptr; } }
+        return;
+    }
+    // project tree
+    if (L_.sideList.contains(mx_, my_) && tree_.isOpen()) {
+        const auto& rows = tree_.rows();
+        const int i = ui::TreeView{.rowH = treeRowH()}.rowAt(L_.sideList, treeScroll_, mx_, my_, static_cast<int>(rows.size()));
+        if (i >= 0) {
+            FileNode& n = *rows[static_cast<std::size_t>(i)].node;
+            tree_.select(n.path.string());
+            if (n.dir) tree_.toggle(n); else openPath(n.path.string());
+        }
+        return;
+    }
+    // PDF
+    if (L_.pdfBody.contains(mx_, my_) && pages_.isOpen()) {
+        if (pr.doubleClick) { backwardSearch(mx_, my_); return; }
+        const auto pp = view_.pointAt(pages_, mx_, my_);
+        if (pp.page >= 0 && win_.ctrlDown()) { backwardSearch(mx_, my_); return; }
+        drag_ = Drag::PdfPan; pdfDragX_ = mx_; pdfDragY_ = my_;
+        return;
+    }
+    // problems / log
+    if (L_.panelBody.contains(mx_, my_)) {
+        if (panelTab_ == 1 && !logLines_.empty()) {
+            const auto [row, col] = logView_.posAt(L_.panelBody, S(), lh(), cw(), static_cast<int>(logLines_.size()), [&](int i) { return logLines_[static_cast<std::size_t>(i)]; }, mx_, my_);
+            logSel_.begin(1, row, col, mx_, my_);
+            drag_ = Drag::Panel;
+        }
+        return;
+    }
+    // the editor
+    if (L_.editor.contains(mx_, my_) && doc()) { pressInEditor(win_.shiftDown()); return; }
+    if (L_.island.contains(mx_, my_) && !cur()) return;
+}
+
+void App::click(int id, bool) {
+    if (id >= BProblemRow0) {
+        const std::size_t i = static_cast<std::size_t>(id - BProblemRow0);
+        if (i < diags_.size()) {
+            const auto& dg = diags_[i];
+            fs::path f = dg.file;
+            if (f.is_relative()) f = fs::path(pdfMainTex_.empty() ? root_ : fs::path(pdfMainTex_).parent_path().string()) / f;
+            std::error_code ec;
+            if (!fs::exists(f, ec) && !mainFile_.empty()) f = mainFile_;
+            if (!fs::exists(f, ec) && cur()) f = cur()->path;
+            if (!f.empty()) openPath(f.lexically_normal().string(), dg.line > 0 ? dg.line - 1 : 0);
+        }
+        return;
+    }
+    switch (id) {
+        case BLogo: command("open-folder"); break;
+        case BMenuFile: case BMenuView: {
+            if (menu_.open && menuKind_ == id) { menu_.open = false; break; }
+            const Rect r = hits_.rect(id);
+            openMenu(id, r);
+            break;
+        }
+        case BCompile: if (compiling_) { compiler_.cancel(); compiling_ = false; setMessage("Compilation cancelled"); } else command("compile"); break;
+        case BAuto: command("auto"); break;
+        case BWinMin: win_.minimize(); break;
+        case BWinMax: win_.toggleMaximize(); break;
+        case BWinClose: requestQuit(); break;
+        case BPdfZoomIn: command("pdf-zoom-in"); break;
+        case BPdfZoomOut: command("pdf-zoom-out"); break;
+        case BPdfFit: command("pdf-fit"); break;
+        case BPdfSync: command("sync"); break;
+        case BPdfHide: pdfShown_ = false; break;
+        case BTabProblems: panelTab_ = 0; break;
+        case BTabLog: panelTab_ = 1; break;
+        case BPanelHide: panelShown_ = false; break;
+        case BSideNewFile: command("new-file"); break;
+        case BSideNewFolder: command("new-folder"); break;
+        case BSideRefresh: tree_.refresh(); refreshBib(); break;
+        case BOpenFolder: command("open-folder"); break;
+        case BOpenFile: command("open-file"); break;
+        case BNewDoc: command("new-untitled"); break;
+        case BTemplates: command("templates"); break;
+        case BPromptClose: closePrompt(); break;
+        case BFindNext: findStep(true); break;
+        case BFindPrev: findStep(false); break;
+        case BFindCase: matchCase_ = !matchCase_; break;
+        case BReplaceOne: replaceOne(); break;
+        case BReplaceAll: replaceAll(); break;
+        default: break;
+    }
+    dirty_ = true;
+}
+
+// ------------------------------------------------------------------------------------------------ wheel
+
+void App::onScroll(float dxPx, float dyPx, int stepsX, int stepsY) {
+    const float dy = stepsY != 0 ? static_cast<float>(stepsY) * 3 * lh() : dyPx * scale_;
+    const float dx = stepsX != 0 ? static_cast<float>(stepsX) * 3 * cw() : dxPx * scale_;
+    if (menu_.open || dialog_ == DialogKind::Templates) {
+        if (dialog_ == DialogKind::Templates) { /* the list is short */ }
+        return;
+    }
+    if (L_.sideList.contains(mx_, my_)) { treeScroll_ = std::max(0.0f, treeScroll_ + dy); return; }
+    if (L_.pdfBody.contains(mx_, my_) && pages_.isOpen()) {
+        if (win_.ctrlDown()) view_.zoomBy(dy < 0 ? 1.1f : 1 / 1.1f, mx_, my_);
+        else { view_.scroll += dy; view_.scrollX += dx; view_.clamp(); }
+        return;
+    }
+    if (L_.panelBody.contains(mx_, my_)) {
+        if (panelTab_ == 0) panelScroll_ = std::max(0.0f, panelScroll_ + dy);
+        else { logView_.follow = false; logView_.scroll = std::max(0.0f, logView_.scroll + dy); }
+        return;
+    }
+    if (TextDocument* d = doc(); d && L_.editor.contains(mx_, my_)) {
+        if (win_.ctrlDown()) { command(dy < 0 ? "font-bigger" : "font-smaller"); return; }
+        d->targetY = std::clamp(d->targetY + dy, 0.0f, maxScroll(*d));
+        if (win_.shiftDown()) d->scrollX = std::max(0.0f, d->scrollX + dy); else d->scrollX = std::max(0.0f, d->scrollX + dx);
+    }
+}
+
+}  // namespace syrax

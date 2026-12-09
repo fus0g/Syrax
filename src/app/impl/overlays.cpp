@@ -1,0 +1,598 @@
+// SPDX-License-Identifier: MIT
+// syrax.app / overlays - menus, the find / go to / name prompts, dialogs and the completion popup.
+module syrax.app;
+import std;
+import darksister.codeview;
+import darksister.controls;
+import darksister.dialog;
+import darksister.geometry;
+import darksister.icons;
+import darksister.input;
+import darksister.syntax;
+import darksister.textdocument;
+import darksister.util;
+import darksister.widgets;
+
+using namespace darksister;
+namespace fs = std::filesystem;
+
+namespace syrax {
+
+// ------------------------------------------------------------------------------------------------ menus
+
+namespace {
+
+enum MenuId : int {
+    MNewFile = 1, MNewDoc, MTemplates, MOpenFolder, MOpenFile, MSave, MSaveAs, MSaveAll, MCloseTab, MCloseAll, MCloseProject, MQuit,
+    MSidebar, MPdf, MProblems, MLog, MFind, MReplace, MGoto, MZoomIn, MZoomOut, MZoomReset, MSetMain, MShortcuts, MCompile, MSync,
+    MTreeNewFile, MTreeNewFolder, MTreeRename, MTreeDelete, MTreeMain, MTreeRefresh, MTreeOpen,
+};
+
+ui::MenuItem item(std::string label, int id, std::string hint = {}, bool enabled = true) { return {std::move(label), std::move(hint), id, enabled, false, false}; }
+ui::MenuItem sep() { ui::MenuItem m; m.separator = true; return m; }
+
+}  // namespace
+
+void App::openMenu(int which, const Rect& anchor) {
+    menu_ = {};
+    menuKind_ = which;
+    Tab* t = cur();
+    const bool hasText = t && t->doc;
+    if (which == BMenuFile) {
+        menu_.items = {item("New File...", MNewFile, "Ctrl+N"), item("New from Template...", MTemplates, "Ctrl+Shift+N"), item("New Untitled Document", MNewDoc), sep(),
+                       item("Open Folder...", MOpenFolder, "Ctrl+O"), item("Open File...", MOpenFile, "Ctrl+Alt+O"), sep(),
+                       item("Save", MSave, "Ctrl+S", hasText), item("Save As...", MSaveAs, "", hasText), item("Save All", MSaveAll, "Ctrl+Shift+S"), sep(),
+                       item("Close Tab", MCloseTab, "Ctrl+W", t != nullptr), item("Close Project", MCloseProject, "", tree_.isOpen()), sep(), item("Quit", MQuit, "Ctrl+Q")};
+    } else if (which == BMenuView) {
+        menu_.items = {item(compiling_ ? "Compiling..." : "Compile", MCompile, "Ctrl+Enter"), item("Jump to PDF", MSync, "Ctrl+Alt+J", hasText), sep(),
+                       item(sidebar_ ? "Hide Project" : "Show Project", MSidebar, "Ctrl+B"), item(pdfShown_ ? "Hide PDF Preview" : "Show PDF Preview", MPdf, "Ctrl+Alt+P"),
+                       item(panelShown_ ? "Hide Problems and Log" : "Show Problems and Log", MProblems, "Ctrl+J"), sep(),
+                       item("Find...", MFind, "Ctrl+F", hasText), item("Replace...", MReplace, "Ctrl+H", hasText), item("Go to Line...", MGoto, "Ctrl+G", hasText), sep(),
+                       item("Zoom In", MZoomIn, "Ctrl+="), item("Zoom Out", MZoomOut, "Ctrl+-"), item("Reset Zoom", MZoomReset, "Ctrl+0"), sep(),
+                       item("Compile This File Instead", MSetMain, "Ctrl+Alt+M", t && !t->path.empty()), item("Keyboard Shortcuts", MShortcuts, "F1")};
+    } else if (which == -2) {   // a tab
+        menu_.items = {item("Close", MCloseTab, "Ctrl+W"), item("Close All", MCloseAll, "Ctrl+Shift+W"), sep(), item("Compile This File Instead", MSetMain, "Ctrl+Alt+M", t && !t->path.empty())};
+    }
+    auto p = painter();
+    const float W = static_cast<float>(physical(wLog_, scale_)), H = static_cast<float>(physical(hLog_, scale_));
+    menu_.place(p, anchor.x, anchor.bottom() + (anchor.h > 0 ? std::round(4 * S()) : 0), W, H);
+    menu_.open = true;
+    menu_.hover = -1;
+}
+
+void App::openTreeMenu(float x, float y) {
+    menu_ = {};
+    menuKind_ = 0;
+    menuTarget_ = tree_.selected();
+    std::error_code ec;
+    const bool isDir = !menuTarget_.empty() && fs::is_directory(menuTarget_, ec);
+    const bool hasTarget = !menuTarget_.empty();
+    menu_.items = {item("New File...", MTreeNewFile), item("New Folder...", MTreeNewFolder), sep()};
+    if (hasTarget && !isDir) menu_.items.push_back(item("Open", MTreeOpen));
+    if (hasTarget && menuTarget_.ends_with(".tex")) menu_.items.push_back(item("Compile This File", MTreeMain));
+    if (hasTarget) { menu_.items.push_back(item("Rename...", MTreeRename)); ui::MenuItem del = item("Delete", MTreeDelete); del.danger = true; menu_.items.push_back(del); }
+    menu_.items.push_back(sep());
+    menu_.items.push_back(item("Refresh", MTreeRefresh));
+    auto p = painter();
+    menu_.place(p, x, y, static_cast<float>(physical(wLog_, scale_)), static_cast<float>(physical(hLog_, scale_)));
+    menu_.open = true;
+    menu_.hover = -1;
+}
+
+void App::menuCommand(int id) {
+    switch (id) {
+        case MNewFile: command("new-file"); break;
+        case MNewDoc: command("new-untitled"); break;
+        case MTemplates: command("templates"); break;
+        case MOpenFolder: command("open-folder"); break;
+        case MOpenFile: command("open-file"); break;
+        case MSave: command("save"); break;
+        case MSaveAs: command("save-as"); break;
+        case MSaveAll: command("save-all"); break;
+        case MCloseTab: command("close-tab"); break;
+        case MCloseAll: command("close-all"); break;
+        case MCloseProject: command("close-project"); break;
+        case MQuit: command("quit"); break;
+        case MSidebar: command("toggle-sidebar"); break;
+        case MPdf: command("toggle-pdf"); break;
+        case MProblems: command("toggle-panel"); break;
+        case MLog: command("log"); break;
+        case MFind: command("find"); break;
+        case MReplace: command("replace"); break;
+        case MGoto: command("goto"); break;
+        case MZoomIn: command("font-bigger"); break;
+        case MZoomOut: command("font-smaller"); break;
+        case MZoomReset: command("font-reset"); break;
+        case MSetMain: command("set-main"); break;
+        case MShortcuts: command("shortcuts"); break;
+        case MCompile: command("compile"); break;
+        case MSync: command("sync"); break;
+        case MTreeNewFile: command("new-file"); break;
+        case MTreeNewFolder: command("new-folder"); break;
+        case MTreeRename: if (!menuTarget_.empty()) { promptTarget_ = menuTarget_; openPrompt(PromptKind::Rename, fs::path(menuTarget_).filename().string()); } break;
+        case MTreeDelete:
+            if (!menuTarget_.empty()) confirm({PendingAction::Kind::Delete, -1, menuTarget_}, "Delete " + fs::path(menuTarget_).filename().string() + "? This cannot be undone.");
+            break;
+        case MTreeMain: mainFile_ = menuTarget_; setMessage("Compiling " + fs::path(menuTarget_).filename().string() + " from now on"); break;
+        case MTreeRefresh: tree_.refresh(); refreshBib(); break;
+        case MTreeOpen: openPath(menuTarget_); break;
+        default: break;
+    }
+    dirty_ = true;
+}
+
+void App::drawMenu() {
+    if (!menu_.open) return;
+    auto p = painter();
+    menu_.draw(p);
+}
+
+// ------------------------------------------------------------------------------------------------ prompts
+
+void App::openPrompt(PromptKind k, const std::string& initial) {
+    closeCompletion();
+    promptKind_ = k;
+    promptError_.clear();
+    prompt_.clear();
+    auto field = [&](const char* label, const std::string& text) {
+        ui::PromptField f;
+        f.label = label;
+        f.set(text);
+        prompt_.push_back(std::move(f));
+    };
+    std::string seed = initial;
+    if (TextDocument* d = doc(); d && (k == PromptKind::Find || k == PromptKind::Replace) && d->hasSelection()) {
+        const std::string s = d->selectedText();
+        if (s.find('\n') == std::string::npos && s.size() < 80) seed = s;
+    }
+    switch (k) {
+        case PromptKind::Find: field("Find", seed); break;
+        case PromptKind::Replace: field("Find", seed); field("Replace", ""); break;
+        case PromptKind::GotoLine: field("Go to line", ""); break;
+        case PromptKind::NewFile: field("New file", initial); break;
+        case PromptKind::NewFolder: field("New folder", initial); break;
+        case PromptKind::Rename: field("Rename", initial); break;
+        default: break;
+    }
+    promptActive_ = 0;
+    if (!prompt_.empty()) {
+        if (k == PromptKind::NewFile || k == PromptKind::Rename) {   // select the name, not the extension
+            const auto dot = prompt_[0].text.rfind('.');
+            prompt_[0].select(0, dot == std::string::npos || dot == 0 ? prompt_[0].text.size() : dot);
+        } else prompt_[0].selectAll();
+    }
+    layout();
+}
+
+void App::closePrompt() {
+    promptKind_ = PromptKind::None;
+    prompt_.clear();
+    promptError_.clear();
+    dirty_ = true;
+}
+
+void App::findStep(bool forward) {
+    TextDocument* d = doc();
+    if (!d || prompt_.empty() || prompt_[0].text.empty()) return;
+    if (!d->find(prompt_[0].text, forward, matchCase_, false)) { promptError_ = "No results"; return; }
+    promptError_.clear();
+    ensureCursorVisible(*d);
+    caret_.doc = nullptr;
+}
+
+void App::replaceOne() {
+    TextDocument* d = doc();
+    if (!d || prompt_.size() < 2 || prompt_[0].text.empty()) return;
+    d->replaceCurrent(prompt_[0].text, prompt_[1].text, matchCase_);
+    ensureCursorVisible(*d);
+    lastEdit_ = Clock::now();
+}
+
+void App::replaceAll() {
+    TextDocument* d = doc();
+    if (!d || prompt_.size() < 2 || prompt_[0].text.empty()) return;
+    const int n = d->replaceAll(prompt_[0].text, prompt_[1].text, matchCase_);
+    setMessage(n ? std::format("Replaced {} occurrence{}", n, n == 1 ? "" : "s") : "No results", n == 0);
+    lastEdit_ = Clock::now();
+}
+
+bool App::promptKey(const KeyEvent& k) {
+    if (prompt_.empty()) return false;
+    if (k.key == Key::Escape) { closePrompt(); return true; }
+    if (k.alt && !k.ctrl && k.key == Key::Char && k.ch == 'c' && (promptKind_ == PromptKind::Find || promptKind_ == PromptKind::Replace)) { matchCase_ = !matchCase_; return true; }
+    if (k.key == Key::Tab && prompt_.size() > 1) { promptActive_ = (promptActive_ + (k.shift ? static_cast<int>(prompt_.size()) - 1 : 1)) % static_cast<int>(prompt_.size()); return true; }
+    LineEdit& f = prompt_[static_cast<std::size_t>(promptActive_)];
+    TextDocument* d = doc();
+    if (k.key == Key::Enter) {
+        const std::string text = prompt_[0].text;
+        switch (promptKind_) {
+            case PromptKind::Find: findStep(!k.shift); break;
+            case PromptKind::Replace: if (promptActive_ == 1) replaceOne(); else findStep(!k.shift); break;
+            case PromptKind::GotoLine:
+                if (d) {
+                    const int line = std::atoi(text.c_str());
+                    if (line >= 1 && line <= d->buf.lineCount()) { d->gotoLine(line - 1); ensureCursorVisible(*d); caret_.doc = nullptr; closePrompt(); }
+                    else promptError_ = std::format("1 - {}", d->buf.lineCount());
+                } else closePrompt();
+                break;
+            case PromptKind::NewFile: if (!text.empty()) { createFile(text, false); if (message_.find("already") == std::string::npos && message_.find("valid") == std::string::npos) closePrompt(); else promptError_ = message_; } break;
+            case PromptKind::NewFolder: if (!text.empty()) { createFile(text, true); closePrompt(); } break;
+            case PromptKind::Rename: renameEntry(promptTarget_, text); closePrompt(); break;
+            default: break;
+        }
+        return true;
+    }
+    if ((k.key == Key::Up || k.key == Key::Down) && (promptKind_ == PromptKind::Find || promptKind_ == PromptKind::Replace)) { findStep(k.key == Key::Down); return true; }
+    const std::string before = f.text;
+    if (f.key(k, [this] { return win_.clipboard(); }, [this](const std::string& t) { win_.setClipboard(t); })) {
+        promptError_.clear();
+        if (promptActive_ == 0 && f.text != before && d && (promptKind_ == PromptKind::Find || promptKind_ == PromptKind::Replace) && !f.text.empty()) {
+            if (d->find(f.text, true, matchCase_, true)) { ensureCursorVisible(*d); caret_.doc = nullptr; } else promptError_ = "No results";
+        }
+        return true;
+    }
+    // other keys (a plain character the field does not take, arrows in the editor) do not leak through to the text behind the bar
+    return !k.ctrl && !k.alt && k.key != Key::F1 && k.key != Key::F5;
+}
+
+// ------------------------------------------------------------------------------------------------ dialogs
+
+void App::openDialog(DialogKind k) {
+    closeCompletion();
+    dialog_ = k;
+    dialogOpened_ = Clock::now();
+    if (k == DialogKind::Templates) { dlgSel_ = 0; dlgName_.set(root_.empty() ? "" : (fs::exists(fs::path(root_) / "main.tex") ? "chapter.tex" : "main.tex")); }
+}
+
+void App::closeDialog() {
+    dialog_ = DialogKind::None;
+    pending_ = {};
+    dirty_ = true;
+}
+
+void App::message(std::string title, std::string text) {
+    dlgTitle_ = std::move(title);
+    dlgText_ = std::move(text);
+    openDialog(DialogKind::Message);
+}
+
+void App::confirm(PendingAction a, std::string text) {
+    pending_ = std::move(a);
+    dlgText_ = std::move(text);
+    dlgTitle_ = pending_.kind == PendingAction::Kind::Delete ? "Delete" : "Unsaved changes";
+    openDialog(DialogKind::Confirm);
+}
+
+void App::runPending(bool save) {
+    const PendingAction a = pending_;
+    closeDialog();
+    switch (a.kind) {
+        case PendingAction::Kind::CloseTab:
+            if (a.tab < 0 || a.tab >= static_cast<int>(tabs_.size())) return;
+            if (save) {
+                Tab& t = *tabs_[static_cast<std::size_t>(a.tab)];
+                if (t.path.empty()) { cur_ = a.tab; saveCurrentAs(); return; }   // the file chooser decides; the tab stays open
+                if (!saveTab(a.tab)) return;
+            }
+            closeTab(a.tab);
+            break;
+        case PendingAction::Kind::Quit:
+            if (save) saveAll();
+            running_ = false;
+            break;
+        case PendingAction::Kind::CloseProject:
+            if (save) saveAll();
+            for (auto& t : tabs_) if (t->doc) t->doc->buf.markSaved();
+            closeProject();
+            break;
+        case PendingAction::Kind::Delete:
+            if (save) deleteEntry(a.path);
+            break;
+        default: break;
+    }
+}
+
+bool App::dialogKey(const KeyEvent& k) {
+    if (dialog_ == DialogKind::Templates) {
+        const int n = static_cast<int>(tex::templates().size());
+        if (k.key == Key::Escape) { closeDialog(); return true; }
+        if (k.key == Key::Up) { dlgSel_ = (dlgSel_ + n - 1) % n; return true; }
+        if (k.key == Key::Down) { dlgSel_ = (dlgSel_ + 1) % n; return true; }
+        if (k.key == Key::Enter) { const std::string name = dlgName_.text; const int sel = dlgSel_; closeDialog(); applyTemplate(sel, name); return true; }
+        dlgName_.key(k, [this] { return win_.clipboard(); }, [this](const std::string& t) { win_.setClipboard(t); });
+        return true;
+    }
+    if (dialog_ == DialogKind::Confirm) {
+        if (k.key == Key::Escape) { closeDialog(); return true; }
+        if (k.key == Key::Enter) { runPending(true); return true; }
+        if (k.key == Key::Char && !k.ctrl && !k.alt && k.ch == 'd' && pending_.kind != PendingAction::Kind::Delete) { runPending(false); return true; }
+        return true;
+    }
+    if (k.key == Key::Escape || k.key == Key::Enter) closeDialog();
+    return true;
+}
+
+void App::dialogClick(int id, bool dbl) {
+    switch (dialog_) {
+        case DialogKind::Templates:
+            if (id >= BDlgRow0 && id < BDlgRow0 + static_cast<int>(tex::templates().size())) {
+                dlgSel_ = id - BDlgRow0;
+                if (dbl) { const std::string name = dlgName_.text; const int sel = dlgSel_; closeDialog(); applyTemplate(sel, name); }
+            } else if (id == BDlgOk) { const std::string name = dlgName_.text; const int sel = dlgSel_; closeDialog(); applyTemplate(sel, name); }
+            else if (id == BDlgCancel || id == -1) closeDialog();
+            break;
+        case DialogKind::Confirm:
+            if (id == BDlgOk) runPending(true);
+            else if (id == BDlgDiscard) runPending(false);
+            else if (id == BDlgCancel) closeDialog();
+            break;
+        default:
+            if (id == BDlgOk || id == -1) closeDialog();
+            break;
+    }
+}
+
+void App::drawDialog() {
+    if (dialog_ == DialogKind::None) return;
+    const float s = S();
+    const float W = static_cast<float>(physical(wLog_, scale_)), H = static_cast<float>(physical(hLog_, scale_));
+    auto p = painter();
+    const Rect area{0, 0, W, H};
+    ui::dimBackdrop(p, dstyle_, area);
+    const float bh = std::round(uiH() + 16 * s);
+    if (dialog_ == DialogKind::Templates) {
+        const Rect r = ui::modalPanel(hits_, area, s, 800, 520);
+        ui::splitPanel(p, dstyle_, r, std::round(260 * s));
+        const float side = std::round(260 * s), gap = std::round(6 * s);
+        const Rect sideR{r.x, r.y, side, r.h}, mainR{r.x + side + gap, r.y, r.w - side - gap, r.h};
+        float y = r.y + std::round(18 * s);
+        p.label(sideR.x + std::round(18 * s), y, uiH(), "Templates", theme::text);
+        y += uiH() + std::round(14 * s);
+        const auto& all = tex::templates();
+        for (std::size_t i = 0; i < all.size(); ++i) {
+            const Rect row{sideR.x + std::round(8 * s), y, sideR.w - std::round(16 * s), std::round(uiH() * 2 + 14 * s)};
+            ui::sectionRow(p, hits_, dstyle_, row, "", BDlgRow0 + static_cast<int>(i), static_cast<int>(i) == dlgSel_);
+            p.label(row.x + std::round(14 * s), row.y + std::round(6 * s), uiH(), all[i].name, static_cast<int>(i) == dlgSel_ ? theme::text : theme::dim, row.right() - 8 * s);
+            p.label(row.x + std::round(14 * s), row.y + std::round(8 * s) + uiH(), uiH(), all[i].category, theme::lineNum);
+            y += row.h + std::round(4 * s);
+        }
+        // preview on the right
+        const auto& t = all[static_cast<std::size_t>(std::clamp(dlgSel_, 0, static_cast<int>(all.size()) - 1))];
+        float py = mainR.y + std::round(18 * s);
+        p.label(mainR.x + std::round(20 * s), py, uiH(), t.name, theme::text);
+        py += uiH() + std::round(4 * s);
+        p.label(mainR.x + std::round(20 * s), py, uiH(), t.description, theme::dim, mainR.right() - std::round(20 * s));
+        py += uiH() + std::round(14 * s);
+        const Rect code{mainR.x + std::round(16 * s), py, mainR.w - std::round(32 * s), mainR.bottom() - py - bh - std::round(34 * s)};
+        fill(code, Color::rgb(0x07080a), 8 * s);
+        std::istringstream in(t.body);
+        std::string line;
+        float ly = code.y + std::round(8 * s);
+        TextDocument tmp;
+        tmp.lang = langForPath("x.tex");
+        tmp.hl.setLang(tmp.lang);
+        tmp.buf.setText(t.body);
+        std::vector<Tok> toks;
+        int ln = 0;
+        while (std::getline(in, line) && ly + lh() < code.bottom() - 4 * s) {
+            tmp.hl.highlight(tmp.buf, ln, toks);
+            float x = code.x + std::round(12 * s);
+            std::size_t i = 0;
+            while (i < line.size() && x < code.right() - 6 * s) {
+                std::size_t j = i;
+                const Tok tk = i < toks.size() ? toks[i] : Tok::Normal;
+                while (j < line.size() && (j < toks.size() ? toks[j] : Tok::Normal) == tk) j = utf8Next(line, j);
+                x = dl_.text(font_, x, ly, std::string_view(line).substr(i, j - i), theme::syntax(tk), code.right() - 6 * s);
+                i = j;
+            }
+            ly += lh();
+            ++ln;
+        }
+        // file name and buttons
+        const float by = mainR.bottom() - bh - std::round(16 * s);
+        const float nameW = std::round(190 * s);
+        p.label(mainR.x + std::round(20 * s), by, bh, "File name", theme::dim);
+        ui::textField(p, hits_, dstyle_, {mainR.x + std::round(20 * s) + uiW("File name") + std::round(12 * s), by, nameW, bh}, dlgName_, true, BDlgField, root_.empty() ? "(opens as a new document)" : "main.tex", caretOn_);
+        const float bw = std::round(110 * s);
+        ui::button(p, hits_, dstyle_, {mainR.right() - std::round(16 * s) - bw, by, bw, bh}, "Use", BDlgOk, true);
+        ui::button(p, hits_, dstyle_, {mainR.right() - std::round(16 * s) - 2 * bw - std::round(8 * s), by, bw, bh}, "Cancel", BDlgCancel, false);
+        return;
+    }
+    if (dialog_ == DialogKind::Confirm || dialog_ == DialogKind::Message) {
+        const Rect r = ui::modalPanel(hits_, area, s, 460, 172);
+        p.fill(r, dstyle_.mainBg, std::round(14 * s));
+        p.fill(r.x, r.y, r.w, 1, Color::rgb(0xffffff, 0), 0);
+        dl_.ring(font_, r.x, r.y, r.w, r.h, theme::pillEdge, std::round(14 * s), std::max(1.0f, std::round(0.8f * s)));
+        p.label(r.x + std::round(24 * s), r.y + std::round(20 * s), uiH(), dlgTitle_, theme::text);
+        // wrap the text on spaces
+        std::string line, word;
+        float y = r.y + std::round(20 * s) + uiH() + std::round(12 * s);
+        std::istringstream words(dlgText_);
+        const float maxW = r.w - std::round(48 * s);
+        while (words >> word) {
+            const std::string next = line.empty() ? word : line + " " + word;
+            if (uiW(next) > maxW && !line.empty()) { p.label(r.x + std::round(24 * s), y, uiH(), line, theme::dim); y += uiH() + std::round(3 * s); line = word; }
+            else line = next;
+        }
+        if (!line.empty()) p.label(r.x + std::round(24 * s), y, uiH(), line, theme::dim);
+        const float by = r.bottom() - bh - std::round(18 * s);
+        float bx = r.right() - std::round(20 * s);
+        if (dialog_ == DialogKind::Message) {
+            const float bw = std::round(100 * s);
+            ui::button(p, hits_, dstyle_, {bx - bw, by, bw, bh}, "OK", BDlgOk, true);
+        } else {
+            const bool del = pending_.kind == PendingAction::Kind::Delete;
+            const float w1 = std::round(del ? 100 * s : 90 * s), w2 = std::round(120 * s), w3 = std::round(90 * s);
+            ui::button(p, hits_, dstyle_, {bx - w1, by, w1, bh}, del ? "Delete" : "Save", BDlgOk, true);
+            bx -= w1 + std::round(8 * s);
+            if (!del) { ui::button(p, hits_, dstyle_, {bx - w2, by, w2, bh}, "Don't Save", BDlgDiscard, false); bx -= w2 + std::round(8 * s); }
+            ui::button(p, hits_, dstyle_, {bx - w3, by, w3, bh}, "Cancel", BDlgCancel, false);
+        }
+        return;
+    }
+    if (dialog_ == DialogKind::Shortcuts) {
+        const Rect r = ui::modalPanel(hits_, area, s, 640, 480);
+        p.fill(r, dstyle_.mainBg, std::round(14 * s));
+        dl_.ring(font_, r.x, r.y, r.w, r.h, theme::pillEdge, std::round(14 * s), std::max(1.0f, std::round(0.8f * s)));
+        p.label(r.x + std::round(24 * s), r.y + std::round(18 * s), uiH(), "Keyboard shortcuts", theme::text);
+        static constexpr std::array<std::pair<std::string_view, std::string_view>, 26> keys = {{
+            {"Ctrl+Enter / F5", "Compile"}, {"Ctrl+Alt+J", "Jump from the source to the PDF"}, {"Double-click in the PDF", "Jump from the PDF to the source"},
+            {"Ctrl+S", "Save"}, {"Ctrl+Shift+S", "Save all"}, {"Ctrl+O", "Open folder"}, {"Ctrl+Alt+O", "Open file"},
+            {"Ctrl+N", "New file"}, {"Ctrl+Shift+N", "New from template"}, {"Ctrl+W", "Close tab"}, {"Ctrl+Tab", "Next tab"},
+            {"Ctrl+B", "Show or hide the project"}, {"Ctrl+Alt+P", "Show or hide the PDF"}, {"Ctrl+J", "Problems and log"},
+            {"Ctrl+F / Ctrl+H", "Find / replace"}, {"Ctrl+G", "Go to line"}, {"Ctrl+Space", "Completion"},
+            {"Ctrl+/", "Comment lines"}, {"Ctrl+D", "Duplicate lines"}, {"Alt+Up / Down", "Move lines"},
+            {"Ctrl+] / Ctrl+[", "Indent / outdent"}, {"Ctrl+Z / Ctrl+Y", "Undo / redo"}, {"Ctrl+= / Ctrl+-", "Zoom the editor"},
+            {"Ctrl+Alt+M", "Compile this file instead"}, {"Ctrl+Q", "Quit"}, {"F1", "This list"}}};
+        const float colW = (r.w - std::round(48 * s)) / 2;
+        float y0 = r.y + std::round(18 * s) + uiH() + std::round(16 * s);
+        const float rowH = std::round(uiH() + 7 * s);
+        for (std::size_t i = 0; i < keys.size(); ++i) {
+            const float x = r.x + std::round(24 * s) + (i % 2 ? colW : 0);
+            const float y = y0 + static_cast<float>(i / 2) * rowH;
+            p.label(x, y, rowH, keys[i].first, theme::accent.mix(theme::text, 0.3f), x + colW * 0.46f);
+            p.label(x + colW * 0.46f, y, rowH, keys[i].second, theme::dim, x + colW - std::round(8 * s));
+        }
+        const float bw = std::round(100 * s);
+        ui::button(p, hits_, dstyle_, {r.right() - std::round(24 * s) - bw, r.bottom() - bh - std::round(16 * s), bw, bh}, "Close", BDlgOk, true);
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ completion
+
+void App::updateCompletion(bool force) {
+    TextDocument* d = doc();
+    if (!d || d->hasSelection() || !(d->path.empty() || d->path.ends_with(".tex") || d->path.ends_with(".sty") || d->path.ends_with(".cls"))) { closeCompletion(); return; }
+    const std::string& line = d->buf.line(d->cursor.line);
+    const int col = std::min<int>(d->cursor.col, static_cast<int>(line.size()));
+    comp_.clear();
+    auto lower = [](std::string s) { std::ranges::transform(s, s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); }); return s; };
+    // 1. a command being typed: \sec
+    int s = col;
+    while (s > 0 && std::isalpha(static_cast<unsigned char>(line[static_cast<std::size_t>(s - 1)])) != 0) --s;
+    const bool command = s > 0 && line[static_cast<std::size_t>(s - 1)] == '\\';
+    if (command) {
+        const std::string prefix = line.substr(static_cast<std::size_t>(s - 1), static_cast<std::size_t>(col - (s - 1)));
+        if (prefix.size() >= 2 || force) {
+            const std::string lp = lower(prefix);
+            for (const auto& sn : tex::snippets())
+                if (lower(sn.label).starts_with(lp) && sn.label != prefix) comp_.push_back({sn.label, sn.insert, sn.detail});
+            compStart_ = {d->cursor.line, s - 1};
+            compPrefix_ = prefix;
+        }
+    } else {
+        // 2. a key inside \cite{...} / \ref{...}
+        const auto open = line.rfind('{', static_cast<std::size_t>(col > 0 ? col - 1 : 0));
+        if (open != std::string::npos && static_cast<int>(open) < col && line.find('}', open) >= static_cast<std::size_t>(col)) {
+            int cmdEnd = static_cast<int>(open);
+            int cs = cmdEnd;
+            while (cs > 0 && (std::isalpha(static_cast<unsigned char>(line[static_cast<std::size_t>(cs - 1)])) != 0 || line[static_cast<std::size_t>(cs - 1)] == '*')) --cs;
+            const std::string cmd = cs > 0 && line[static_cast<std::size_t>(cs - 1)] == '\\' ? line.substr(static_cast<std::size_t>(cs), static_cast<std::size_t>(cmdEnd - cs)) : std::string();
+            static const std::unordered_set<std::string> cites = {"cite", "citep", "citet", "citeauthor", "citeyear", "nocite", "parencite", "textcite", "footcite"};
+            static const std::unordered_set<std::string> refs = {"ref", "eqref", "autoref", "cref", "Cref", "pageref", "vref", "nameref"};
+            const bool isCite = cites.contains(cmd), isRef = refs.contains(cmd);
+            if (isCite || isRef) {
+                std::size_t ks = open + 1;
+                if (const auto comma = line.rfind(',', static_cast<std::size_t>(col > 0 ? col - 1 : 0)); comma != std::string::npos && comma > open && static_cast<int>(comma) < col) ks = comma + 1;
+                while (ks < static_cast<std::size_t>(col) && line[ks] == ' ') ++ks;
+                const std::string prefix = line.substr(ks, static_cast<std::size_t>(col) - ks);
+                const std::string lp = lower(prefix);
+                for (const auto& k : isCite ? bibKeys_ : labels_)
+                    if (lower(k).find(lp) != std::string::npos && k != prefix) comp_.push_back({k, k, isCite ? "citation" : "label"});
+                std::ranges::stable_sort(comp_, [&](const Candidate& a, const Candidate& b) { return lower(a.label).starts_with(lp) > lower(b.label).starts_with(lp); });
+                compStart_ = {d->cursor.line, static_cast<int>(ks)};
+                compPrefix_ = prefix;
+            }
+        }
+    }
+    if (comp_.size() > 80) comp_.resize(80);
+    compOpen_ = !comp_.empty();
+    compSel_ = 0;
+    dirty_ = true;
+}
+
+bool App::completionKey(const KeyEvent& k) {
+    if (!compOpen_) return false;
+    if (k.ctrl || k.alt) return false;
+    switch (k.key) {
+        case Key::Up: compSel_ = (compSel_ + static_cast<int>(comp_.size()) - 1) % static_cast<int>(comp_.size()); return true;
+        case Key::Down: compSel_ = (compSel_ + 1) % static_cast<int>(comp_.size()); return true;
+        case Key::Tab: case Key::Enter: acceptCompletion(); return true;
+        case Key::Escape: closeCompletion(); return true;
+        default: return false;
+    }
+}
+
+void App::acceptCompletion() {
+    TextDocument* d = doc();
+    if (!d || !compOpen_ || compSel_ < 0 || compSel_ >= static_cast<int>(comp_.size())) { closeCompletion(); return; }
+    const Candidate c = comp_[static_cast<std::size_t>(compSel_)];
+    closeCompletion();
+    const std::string& line = d->buf.line(d->cursor.line);
+    const std::size_t fi = line.find_first_not_of(" \t");
+    const std::string indent = line.substr(0, fi == std::string::npos ? line.size() : fi);
+    const std::string unit = d->indentUnit();
+    std::string text = c.insert;
+    const bool begin = text.starts_with("\\begin{");
+    std::string env;
+    if (begin) {
+        env = text.substr(7, text.find('}') - 7);
+        const bool isItem = env == "itemize" || env == "enumerate" || env == "description";
+        const std::string inner = env == "document" ? std::string() : unit;
+        text += "\n" + indent + inner + (isItem ? "\\item " : "") + "\n" + indent + "\\end{" + env + "}";
+    }
+    d->buf.breakGroup();
+    d->select(compStart_, d->cursor);
+    d->replaceSelection(text);
+    if (begin) {
+        const bool isItem = env == "itemize" || env == "enumerate" || env == "description";
+        const std::string inner = env == "document" ? std::string() : unit;
+        d->setCursor({compStart_.line + 1, static_cast<int>(indent.size() + inner.size()) + (isItem ? 6 : 0)});
+    } else {
+        std::size_t pos = std::string::npos;
+        for (const std::string_view pair : {"{}", "[]"}) {
+            const auto p = c.insert.find(pair);
+            if (p != std::string::npos && (pos == std::string::npos || p < pos)) pos = p;
+        }
+        if (pos != std::string::npos) d->setCursor({compStart_.line, compStart_.col + static_cast<int>(pos) + 1});
+    }
+    ensureCursorVisible(*d);
+    lastEdit_ = Clock::now();
+    caret_.doc = nullptr;
+    // a command that opens a key list (\cite{}) leads straight into the next completion
+    updateCompletion();
+}
+
+void App::drawCompletion() {
+    TextDocument* d = doc();
+    if (!compOpen_ || !d || comp_.empty()) return;
+    const float line = lh(), s = S();
+    constexpr int kRows = 9;
+    ui::PopupContent pc;
+    pc.total = static_cast<int>(comp_.size());
+    pc.first = std::clamp(compSel_ - kRows / 2, 0, std::max(0, pc.total - kRows));
+    const int last = std::min(pc.total, pc.first + kRows);
+    for (int i = pc.first; i < last; ++i) {
+        const auto& c = comp_[static_cast<std::size_t>(i)];
+        ui::PopupItem it;
+        it.label = c.label;
+        it.detail = c.detail;
+        it.glyph = c.detail == "environment" ? mdi::Cube : c.detail == "citation" ? 0xF00BA : c.detail == "label" ? 0xF0337 : mdi::Code;
+        it.glyphColor = c.detail == "environment" ? theme::syntax(Tok::Type) : c.detail == "math" || c.detail == "greek" ? theme::syntax(Tok::Constant) : c.detail == "structure" ? theme::syntax(Tok::Keyword) : theme::syntax(Tok::Function);
+        pc.rows.push_back(std::move(it));
+    }
+    pc.sel = compSel_ - pc.first;
+    pc.cell = cw();
+    pc.lineH = line;
+    pc.maxWidth = L_.editor.w * 0.8f;
+    auto p = painter();
+    const ui::PopupMetrics m = ui::popupMetrics(p, pc);
+    const float x = L_.textX - std::round(d->scrollX) + static_cast<float>(displayCol(d->buf.line(compStart_.line), compStart_.col, d->tabWidth)) * cw();
+    const float lineTop = L_.editor.y + static_cast<float>(compStart_.line) * line - std::round(d->scrollY);
+    const float y = ui::popupY(lineTop, line, m.h, static_cast<float>(physical(hLog_, scale_)) - L_.status.h, s);
+    const float W = static_cast<float>(physical(wLog_, scale_));
+    compRect_ = {std::clamp(x - std::round(6 * s), 4.0f, std::max(4.0f, W - m.w - 4)), y, m.w, m.h};
+    ui::drawPopup(p, compRect_, pc, m, theme::popup());
+}
+
+}  // namespace syrax

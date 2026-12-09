@@ -1,151 +1,97 @@
-cmake_minimum_required(VERSION 3.20)
-project(Syrax VERSION 1.0.0 LANGUAGES CXX)
+# SPDX-License-Identifier: MIT
+# Syrax - a LaTeX editor for Linux: native Wayland window, Vulkan renderer, C++23 modules, the Tectonic TeX engine built with it.
+#
+#   cmake -S . -B build -G Ninja && cmake --build build && ./build/Syrax
+cmake_minimum_required(VERSION 4.3)
 
-set(CMAKE_CXX_STANDARD 20)
+# C++ modules with `import std;` need an experimental gate in CMake 4.3 (before the first project() call).
+set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD "451f2fe2-a8a2-47c3-bc32-94786d8fc91b")
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_CXX_MODULE_STD ON)
 
-set(CMAKE_AUTOMOC ON)
-set(CMAKE_AUTORCC ON)
-set(CMAKE_AUTOUIC ON)
+project(Syrax VERSION 2.0.0 DESCRIPTION "LaTeX editor on darksister" LANGUAGES C CXX)
 
-# Find Qt6 Packages
-find_package(Qt6 REQUIRED COMPONENTS 
-    Core 
-    Gui 
-    Widgets 
-    Pdf 
-    PdfWidgets 
-    Network
-    Svg
-)
-
-find_package(Qt6 OPTIONAL_COMPONENTS ZlibPrivate)
-if(NOT TARGET Qt6::ZlibPrivate)
-    find_package(ZLIB REQUIRED)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  message(FATAL_ERROR "Syrax is Linux-only (Wayland / X11 + Vulkan).")
+endif()
+if(NOT CMAKE_GENERATOR MATCHES "Ninja")
+  message(FATAL_ERROR "C++ modules need a Ninja generator: cmake -G Ninja ...")
+endif()
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE RelWithDebInfo)
 endif()
 
-set(SOURCES
-    src/main.cpp
-    src/MainWindow.h
-    src/MainWindow.cpp
-    src/editor/LineNumberArea.h
-    src/editor/CodeEditor.h
-    src/editor/CodeEditor.cpp
-    src/editor/SyraxHighlighter.h
-    src/editor/SyraxHighlighter.cpp
-    src/editor/LaTeXCompleter.h
-    src/editor/LaTeXCompleter.cpp
-    src/editor/ProjectTreeWidget.h
-    src/editor/ProjectTreeWidget.cpp
-    src/editor/EditorPane.h
-    src/editor/EditorPane.cpp
-    src/editor/ImageViewerWidget.h
-    src/editor/ImageViewerWidget.cpp
-    src/preview/PdfAnnotation.h
-    src/preview/PdfOverlayWidget.h
-    src/preview/PdfOverlayWidget.cpp
-    src/preview/PdfPreviewWidget.h
-    src/preview/PdfPreviewWidget.cpp
-    src/compiler/LaTeXLogParser.h
-    src/compiler/LaTeXLogParser.cpp
-    src/compiler/SyncTeXEngine.h
-    src/compiler/SyncTeXEngine.cpp
-    src/compiler/TectonicProcess.h
-    src/compiler/TectonicProcess.cpp
-    src/widgets/TopToolbar.h
-    src/widgets/TopToolbar.cpp
-    src/widgets/BottomStatusBar.h
-    src/widgets/BottomStatusBar.cpp
-    src/widgets/DiagnosticsDrawer.h
-    src/widgets/DiagnosticsDrawer.cpp
-    src/dialogs/TemplatesDialog.h
-    src/dialogs/TemplatesDialog.cpp
-    resources/resources.qrc
-)
-
-add_executable(Syrax WIN32 ${SOURCES})
-
-target_include_directories(Syrax PRIVATE 
-    src
-    src/compiler
-    src/editor
-    src/preview
-    src/widgets
-    src/dialogs
-)
-
-target_link_libraries(Syrax PRIVATE
-    Qt6::Core
-    Qt6::Gui
-    Qt6::Widgets
-    Qt6::Pdf
-    Qt6::PdfWidgets
-    Qt6::Network
-    Qt6::Svg
-)
-
-if(TARGET Qt6::ZlibPrivate)
-    target_link_libraries(Syrax PRIVATE Qt6::ZlibPrivate)
-    target_compile_definitions(Syrax PRIVATE SYRAX_QTZLIB)
-else()
-    target_link_libraries(Syrax PRIVATE ZLIB::ZLIB)
+# The window / renderer / widget framework is its own project, darksister. Where it comes from, in this order:
+#   -DSYRAX_DARKSISTER_DIR=/path        a checkout to build instead of downloading
+#   ../darksister                       a checkout next to this one
+#   https://github.com/fus0g/darksister the tag below
+include(FetchContent)
+set(SYRAX_DARKSISTER_DIR "" CACHE PATH "A checkout of darksister to build instead of downloading it")
+if(SYRAX_DARKSISTER_DIR)
+  set(FETCHCONTENT_SOURCE_DIR_DARKSISTER ${SYRAX_DARKSISTER_DIR})
+elseif(EXISTS ${CMAKE_SOURCE_DIR}/../darksister/CMakeLists.txt)
+  set(FETCHCONTENT_SOURCE_DIR_DARKSISTER ${CMAKE_SOURCE_DIR}/../darksister)
 endif()
+set(DARKSISTER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(DARKSISTER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(darksister GIT_REPOSITORY https://github.com/fus0g/darksister.git GIT_TAG main)
+FetchContent_MakeAvailable(darksister)
+
+add_executable(Syrax src/main.cpp)
+target_sources(Syrax PRIVATE FILE_SET CXX_MODULES BASE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}/src FILES
+  src/app/theme.cppm
+  src/app/tex.cppm
+  src/app/compiler.cppm
+  src/app/app.cppm)
+target_sources(Syrax PRIVATE
+  src/app/tex.cpp
+  src/app/compiler.cpp
+  src/app/impl/core.cpp
+  src/app/impl/files.cpp
+  src/app/impl/layout.cpp
+  src/app/impl/render.cpp
+  src/app/impl/input.cpp
+  src/app/impl/overlays.cpp)
+target_link_libraries(Syrax PRIVATE darksister::darksister)
+target_compile_options(Syrax PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+target_compile_definitions(Syrax PRIVATE SYRAX_VERSION="${PROJECT_VERSION}")
 
 # ---------------------------------------------------------------------------
-# Tectonic engine: built from source with cargo and shipped next to Syrax.
-# Falls back to a prebuilt binary (bin/tectonic.exe) if cargo is unavailable.
+# Tectonic engine: built from source with cargo and shipped next to Syrax (bin/tectonic).
 # ---------------------------------------------------------------------------
 option(SYRAX_BUILD_TECTONIC "Build the Tectonic TeX engine from source with cargo" ON)
 set(SYRAX_TECTONIC_VERSION "" CACHE STRING "Tectonic crate version (empty = latest)")
-
-set(_tectonic_name tectonic${CMAKE_EXECUTABLE_SUFFIX})
 if(SYRAX_BUILD_TECTONIC)
-    find_program(CARGO_EXECUTABLE cargo HINTS "$ENV{HOME}/.cargo/bin" "$ENV{USERPROFILE}/.cargo/bin")
-    if(CARGO_EXECUTABLE)
-        set(_tectonic_root "${CMAKE_BINARY_DIR}/tectonic-build")
-        set(_tectonic_built "${_tectonic_root}/bin/${_tectonic_name}")
-        set(_cargo_args install tectonic --locked --root "${_tectonic_root}")
-        if(SYRAX_TECTONIC_VERSION)
-            list(APPEND _cargo_args --version ${SYRAX_TECTONIC_VERSION})
-        endif()
-        if(UNIX AND NOT APPLE)
-            # Use system HarfBuzz/ICU/etc. on Linux
-            list(APPEND _cargo_args --features external-harfbuzz)
-        endif()
-        add_custom_command(
-            OUTPUT "${_tectonic_built}"
-            COMMAND "${CARGO_EXECUTABLE}" ${_cargo_args}
-            COMMENT "Building Tectonic from source with cargo (first build takes several minutes)..."
-            VERBATIM)
-        add_custom_target(tectonic_engine DEPENDS "${_tectonic_built}")
-        add_dependencies(Syrax tectonic_engine)
-        add_custom_command(TARGET Syrax POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:Syrax>/bin"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_tectonic_built}" "$<TARGET_FILE_DIR:Syrax>/bin/${_tectonic_name}")
-    else()
-        message(WARNING "cargo not found: Tectonic will not be built; falling back to a prebuilt binary if present")
+  find_program(CARGO_EXECUTABLE cargo HINTS "$ENV{HOME}/.cargo/bin")
+  if(CARGO_EXECUTABLE)
+    set(_tectonic_root "${CMAKE_BINARY_DIR}/tectonic-build")
+    set(_tectonic_built "${_tectonic_root}/bin/tectonic")
+    set(_cargo_args install tectonic --locked --root "${_tectonic_root}" --features external-harfbuzz)
+    if(SYRAX_TECTONIC_VERSION)
+      list(APPEND _cargo_args --version ${SYRAX_TECTONIC_VERSION})
     endif()
+    add_custom_command(
+      OUTPUT "${_tectonic_built}"
+      COMMAND "${CARGO_EXECUTABLE}" ${_cargo_args}
+      COMMENT "Building Tectonic from source with cargo (the first build takes several minutes)..."
+      VERBATIM)
+    add_custom_target(tectonic_engine DEPENDS "${_tectonic_built}")
+    add_dependencies(Syrax tectonic_engine)
+    add_custom_command(TARGET Syrax POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:Syrax>/bin"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_tectonic_built}" "$<TARGET_FILE_DIR:Syrax>/bin/tectonic")
+  else()
+    message(WARNING "cargo not found: Tectonic will not be built; Syrax then uses a tectonic found on PATH")
+  endif()
 endif()
 
 # Offline TeX bundle cache (optional)
 if(EXISTS "${CMAKE_SOURCE_DIR}/bundle/cache")
-    add_custom_command(TARGET Syrax POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/bundle" "$<TARGET_FILE_DIR:Syrax>/bundle")
+  add_custom_command(TARGET Syrax POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/bundle" "$<TARGET_FILE_DIR:Syrax>/bundle")
 endif()
 
-if(WIN32)
-    # Automatically deploy required Qt DLLs alongside the executable post-build
-    get_target_property(_qmake_executable Qt6::qmake IMPORTED_LOCATION)
-    get_filename_component(_qt_bin_dir "${_qmake_executable}" DIRECTORY)
-    find_program(WINDEPLOYQT_EXECUTABLE windeployqt HINTS "${_qt_bin_dir}")
-
-    if(WINDEPLOYQT_EXECUTABLE)
-        add_custom_command(TARGET Syrax POST_BUILD
-            COMMAND "${WINDEPLOYQT_EXECUTABLE}"
-                    --no-compiler-runtime
-                    --no-translations
-                    "$<TARGET_FILE:Syrax>"
-            COMMENT "Running windeployqt to copy required Qt runtime libraries..."
-        )
-    endif()
-endif()
+install(TARGETS Syrax RUNTIME DESTINATION bin)
+install(FILES ${darksister_SOURCE_DIR}/third_party/fonts/materialdesignicons.ttf DESTINATION share/darksister)

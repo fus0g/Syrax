@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: MIT
+// compiler - implementation of module syrax.compiler.
+module;
+#include <unistd.h>
+#include <climits>
+module syrax.compiler;
+import std;
+import darksister.process;
+
+namespace fs = std::filesystem;
+
+namespace syrax {
+
+namespace {
+fs::path exeDir() {
+    char buf[PATH_MAX];
+    const ssize_t n = ::readlink("/proc/self/exe", buf, sizeof buf - 1);
+    if (n <= 0) return fs::current_path();
+    return fs::path(std::string(buf, static_cast<std::size_t>(n))).parent_path();
+}
+}  // namespace
+
+std::string Compiler::findEngine() {
+    const fs::path d = exeDir();
+    for (const fs::path& c : {d / "bin" / "tectonic", d / "tectonic", d.parent_path() / "bin" / "tectonic"}) {
+        std::error_code ec;
+        if (fs::is_regular_file(c, ec) && ::access(c.c_str(), X_OK) == 0) return c.string();
+    }
+    return darksister::findExecutable("tectonic").value_or(std::string());
+}
+
+std::string Compiler::findCacheDir() {
+    const fs::path d = exeDir();
+    for (const fs::path& c : {d / "bundle" / "cache", d / "resources" / "bundle" / "cache", d.parent_path() / "resources" / "bundle" / "cache"}) {
+        std::error_code ec;
+        if (fs::is_directory(c, ec)) return c.lexically_normal().string();
+    }
+    return {};
+}
+
+bool Compiler::start(const std::string& texFile, const std::string& outDir) {
+    cancel();
+    tex_ = texFile;
+    outDir_ = outDir.empty() ? fs::path(texFile).parent_path().string() : outDir;
+    log_.clear();
+    error_.clear();
+    const std::string engine = findEngine();
+    if (engine.empty()) { error_ = "The Tectonic TeX engine was not found next to Syrax or on PATH."; return false; }
+    std::error_code ec;
+    fs::create_directories(outDir_, ec);
+    darksister::ProcessOptions o;
+    o.argv = {engine, "-Z", "continue-on-errors", "--synctex", "--keep-intermediates", "--outdir", outDir_, texFile};
+    o.cwd = fs::path(texFile).parent_path().string();
+    o.mergeStderr = true;
+    o.niceLevel = 0;
+    if (const std::string cache = findCacheDir(); !cache.empty()) o.env.emplace_back("TECTONIC_CACHE_DIR", cache);
+    auto p = std::make_unique<darksister::Process>();
+    if (auto r = p->start(o); !r) { error_ = r.error(); return false; }
+    proc_ = std::move(p);
+    t0_ = std::chrono::steady_clock::now();
+    return true;
+}
+
+void Compiler::cancel() {
+    if (proc_) { proc_->terminate(true); proc_.reset(); }
+}
+
+std::optional<CompileResult> Compiler::poll() {
+    if (!proc_) {
+        if (error_.empty()) return std::nullopt;
+        CompileResult r;
+        r.error = std::exchange(error_, {});
+        return r;
+    }
+    std::string chunk;
+    long n;
+    while ((n = proc_->read(chunk)) > 0) { log_ += chunk; chunk.clear(); }
+    if (n < 0) return std::nullopt;   // still running
+    const auto code = proc_->tryWait();
+    if (!code) return std::nullopt;
+    CompileResult r;
+    r.log = log_;
+    r.ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0_).count();
+    const fs::path base = fs::path(outDir_) / fs::path(tex_).stem();
+    std::error_code ec;
+    if (fs::exists(base.string() + ".pdf", ec)) r.pdf = base.string() + ".pdf";
+    if (fs::exists(base.string() + ".synctex.gz", ec)) r.synctex = base.string() + ".synctex.gz";
+    else if (fs::exists(base.string() + ".synctex", ec)) r.synctex = base.string() + ".synctex";
+    r.success = *code == 0 && !r.pdf.empty();
+    proc_.reset();
+    return r;
+}
+
+}  // namespace syrax

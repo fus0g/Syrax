@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: MIT
+// syrax.app / layout - where everything goes: the islands, their rows, the editor's gutter.
+module syrax.app;
+import std;
+import darksister.codeview;
+import darksister.geometry;
+import darksister.util;
+
+using namespace darksister;
+
+namespace syrax {
+
+void App::layout() {
+    const float W = static_cast<float>(physical(wLog_, scale_)), H = static_cast<float>(physical(hLog_, scale_));
+    const float s = S(), uh = uiH();
+    L_.csd = !win_.serverDecorations() && !win_.fullscreen();
+    const float titleH = std::round(uh + 18 * s);
+    const float tabH = std::round(uh + 20 * s);
+    const float statusH = std::round(uh + 10 * s);
+    const float m = std::round(5 * s);
+    L_.margin = m;
+    L_.rowH = std::round(uh + 14 * s);
+    L_.radius = std::round(12 * s);
+    L_.title = {0, 0, W, titleH};
+    L_.status = {0, H - statusH, W, statusH};
+    const float top = titleH + std::round(1 * s);
+    const float bodyH = std::max(0.0f, H - statusH - top);
+
+    // columns: [sidebar] [editor over problems] [pdf]
+    float sideW = sidebar_ ? std::clamp(std::round(sideW_ * s), 150 * s, std::max(150 * s, W * 0.4f)) : 0;
+    const float free = W - 2 * m - (sideW > 0 ? sideW + m : 0);
+    float pdfW = 0;
+    if (pdfShown_) {
+        pdfW = pdfW_ > 0 ? std::round(pdfW_ * s) : std::round(free * 0.5f);
+        pdfW = std::clamp(pdfW, 260 * s, std::max(260 * s, free - 360 * s - m));
+    }
+    const float centerW = std::max(0.0f, free - (pdfW > 0 ? pdfW + m : 0));
+    float x = m;
+    L_.side = sideW > 0 ? Rect{x, top, sideW, bodyH} : Rect{};
+    if (sideW > 0) x += sideW + m;
+    const Rect center{x, top, centerW, bodyH};
+    x += centerW;
+    L_.pdf = pdfW > 0 ? Rect{x + m, top, pdfW, bodyH} : Rect{};
+
+    float panelH = 0;
+    if (panelShown_) panelH = std::clamp(std::round(panelH_ * s), 90 * s, std::max(90 * s, bodyH * 0.65f));
+    L_.island = {center.x, center.y, center.w, std::max(0.0f, center.h - (panelH > 0 ? panelH + m : 0))};
+    L_.panel = panelH > 0 ? Rect{center.x, L_.island.bottom() + m, center.w, panelH} : Rect{};
+
+    const float headH = std::round(uh + 14 * s);
+    L_.sideHead = {L_.side.x, L_.side.y, L_.side.w, headH};
+    L_.sideList = {L_.side.x, L_.side.y + headH, L_.side.w, std::max(0.0f, L_.side.h - headH)};
+    L_.pdfHead = {L_.pdf.x, L_.pdf.y, L_.pdf.w, headH};
+    L_.pdfBody = {L_.pdf.x, L_.pdf.y + headH, L_.pdf.w, std::max(0.0f, L_.pdf.h - headH)};
+    L_.panelHead = {L_.panel.x, L_.panel.y, L_.panel.w, headH};
+    L_.panelBody = {L_.panel.x, L_.panel.y + headH, L_.panel.w, std::max(0.0f, L_.panel.h - headH)};
+
+    const float promptH = promptKind_ == PromptKind::None ? 0 : L_.rowH * static_cast<float>(prompt_.size());
+    L_.tabs = {L_.island.x, L_.island.y, L_.island.w, tabH};
+    L_.prompt = {L_.island.x, L_.island.bottom() - promptH, L_.island.w, promptH};
+    L_.editor = {L_.island.x, L_.island.y + tabH, L_.island.w, std::max(0.0f, L_.island.h - tabH - promptH)};
+    TextDocument* d = doc();
+    const float mapW = (d && L_.island.w > 640 * s) ? std::round(92 * s) : 0;
+    L_.minimap = {L_.editor.right() - mapW, L_.editor.y, mapW, L_.editor.h};
+    L_.gutterW = d ? gutterW(*d) : 0;
+    L_.textX = L_.editor.x + L_.gutterW;
+    L_.textW = std::max(0.0f, L_.editor.w - L_.gutterW - mapW - 12 * s);
+
+    // dividers: the strips between the islands
+    L_.gapSide = sideW > 0 ? Rect{L_.side.right(), top, m, bodyH} : Rect{};
+    L_.gapPdf = pdfW > 0 ? Rect{center.right(), top, m, bodyH} : Rect{};
+    L_.gapPanel = panelH > 0 ? Rect{center.x, L_.island.bottom(), center.w, m} : Rect{};
+
+    if (pages_.isOpen() && pdfW > 0) view_.layout(pages_, L_.pdfBody, s);
+    syncTabs();
+}
+
+void App::syncTabs() {
+    std::vector<ui::TabBar::Item> items;
+    items.reserve(tabs_.size());
+    for (const auto& t : tabs_) items.push_back({t.get(), t->name});
+    const bool snap = frames_ < 2;
+    bar_.sync(items, [this](const std::string& n) { return std::clamp(uiW(n) + std::round(88 * S()), std::round(110 * S()), std::round(260 * S())); }, snap);
+    bar_.layout(L_.tabs, S(), cur(), snap);
+}
+
+float App::gutterW(const TextDocument& d) const {
+    return (static_cast<float>(std::max<std::size_t>(3, std::to_string(d.buf.lineCount()).size())) + 3.4f) * font_.cellW();
+}
+
+float App::maxScroll(TextDocument& d) const {
+    return std::max(0.0f, static_cast<float>(d.buf.lineCount()) * font_.lineHeight() - L_.editor.h * 0.5f);
+}
+
+void App::clampScroll(TextDocument& d) {
+    const float m = maxScroll(d);
+    d.targetY = std::clamp(d.targetY, 0.0f, m);
+    d.scrollY = std::clamp(d.scrollY, 0.0f, m);
+    d.scrollX = std::max(0.0f, d.scrollX);
+}
+
+void App::ensureCursorVisible(TextDocument& d) {
+    if (L_.editor.h <= 0) return;
+    ui::revealCursor(d, L_.editor.h, std::max(L_.textW, 40.0f), font_.lineHeight(), font_.cellW());
+}
+
+Pos App::posAt(TextDocument& d, float x, float y) {
+    return ui::posAtPoint(d, L_.editor, L_.textX, font_.lineHeight(), font_.cellW(), x, std::clamp(y, L_.editor.y, std::max(L_.editor.y, L_.editor.bottom() - 1)));
+}
+
+}  // namespace syrax
