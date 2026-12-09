@@ -505,7 +505,23 @@ void App::drawEditor(TextDocument& d) {
             fill(x0, y + 1, x1 - x0, line - 2, theme::match, 3 * s);
         }
     };
+    const bool spellHere = spellOn_ && spell_.available() && (d.lang == nullptr || d.lang->latex);
     view.afterText = [&](int first, int last, float baseX) {   // squiggles under the lines the engine complained about
+        if (spellHere)
+            for (int ln = std::max(first, 0); ln <= std::min(last, d.buf.lineCount() - 1); ++ln) {
+                const std::string& str = d.buf.line(ln);
+                if (str.size() > 2000) continue;
+                const std::size_t comment = [&] { for (std::size_t i = 0; i < str.size(); ++i) { if (str[i] == '\\') { ++i; continue; } if (str[i] == '%') return i; } return std::string::npos; }();
+                for (const auto& m : spell_.check(str)) {
+                    if (comment != std::string::npos && static_cast<std::size_t>(m.col) >= comment) continue;
+                    const float x0 = baseX + static_cast<float>(displayCol(str, m.col, d.tabWidth)) * cell;
+                    const float x1 = baseX + static_cast<float>(displayCol(str, m.col + m.len, d.tabWidth)) * cell;
+                    const float y = e.y + static_cast<float>(ln + 1) * line - sy - std::round(3.5f * s);
+                    const float step = std::max(2.0f, std::round(2.0f * s)), th = std::max(1.0f, std::round(1.2f * s));
+                    int k = 0;
+                    for (float x = x0; x < x1; x += step, ++k) fill(x, y + ((k & 1) ? std::round(1.5f * s) : 0.0f), std::min(step, x1 - x), th, Color::rgb(0x6ab0f3));
+                }
+            }
         for (const auto* dg : mine) {
             const int ln = dg->line - 1;
             if (ln < first || ln > last) continue;
@@ -556,7 +572,7 @@ void App::drawPdfIsland() {
     x += static_cast<float>(isz) + std::round(8 * s);
     const float bs = std::round(L_.pdfHead.h - 10 * s);
     float bx = L_.pdfHead.right() - std::round(8 * s) - bs;
-    for (const auto& [id, glyph] : {std::pair<int, char32_t>{BPdfHide, mdi::Close}, {BPdfFit, mdi2::Fit}, {BPdfZoomIn, mdi2::ZoomIn}, {BPdfZoomOut, mdi2::ZoomOut}, {BPdfSync, mdi2::Sync}}) {
+    for (const auto& [id, glyph] : {std::pair<int, char32_t>{BPdfHide, mdi::Close}, {BPdfFind, mdi2::Magnify}, {BPdfFit, mdi2::Fit}, {BPdfZoomIn, mdi2::ZoomIn}, {BPdfZoomOut, mdi2::ZoomOut}, {BPdfSync, mdi2::Sync}}) {
         const Rect b{bx, L_.pdfHead.y + (L_.pdfHead.h - bs) / 2, bs, bs};
         hits_.add(b, id);
         ui::iconAction(p, b, glyph, hits_.hot(id), theme::dim);
@@ -577,7 +593,12 @@ void App::drawPdfIsland() {
         if (!compiling_ && pdfToolsAvailable()) p.labelCenter(L_.pdfBody.x + L_.pdfBody.w / 2, cy + uiH() + 6 * s, uiH(), "Press Ctrl+Enter to compile", theme::lineNum);
         return;
     }
-    view_.draw(p, pages_, pics_, theme::pdfBg, marks_);
+    std::vector<PdfView::Mark> all = marks_;
+    for (std::size_t i = 0; i < pdfFindHits_.size(); ++i) {
+        const auto& h = pdfFindHits_[i];
+        all.push_back({h.page, h.x, h.y, h.w, h.h, pdfFindGroup_[i] == pdfFindCur_ ? theme::accent.alpha(150) : theme::accent.alpha(70)});
+    }
+    view_.draw(p, pages_, pics_, theme::pdfBg, all);
 }
 
 // ------------------------------------------------------------------------------------------------ problems and log
@@ -590,10 +611,11 @@ void App::drawPanel() {
     fill(L_.panelHead, theme::panelHead);
     const int errs = static_cast<int>(std::ranges::count_if(diags_, [](const auto& d) { return d.severity == tex::Severity::Error; }));
     const int warns = static_cast<int>(diags_.size()) - errs;
-    std::vector<std::string> labels = {"Problems", "Log"};
+    std::vector<std::string> labels = {"Problems", "Log", "Search"};
     if (!diags_.empty()) labels[0] = std::format("Problems {}", diags_.size());
+    if (!search_.hits.empty()) labels[2] = std::format("Search {}", search_.hits.size());
     const auto rects = ui::pillTabs(p, L_.panelHead.x + std::round(10 * s), L_.panelHead.y, L_.panelHead.h, labels, panelTab_, 22, mx_, my_, theme::text, theme::dim);
-    for (std::size_t i = 0; i < rects.size(); ++i) hits_.add(rects[i], static_cast<int>(i) == 0 ? BTabProblems : BTabLog);
+    for (std::size_t i = 0; i < rects.size(); ++i) hits_.add(rects[i], i == 0 ? BTabProblems : i == 1 ? BTabLog : BTabSearch);
     const float bs = std::round(L_.panelHead.h - 10 * s);
     const Rect closeB{L_.panelHead.right() - std::round(8 * s) - bs, L_.panelHead.y + (L_.panelHead.h - bs) / 2, bs, bs};
     hits_.add(closeB, BPanelHide);
@@ -635,6 +657,27 @@ void App::drawPanel() {
             p.label(tx, ty + uiH() + std::round(2 * s), uiH(), sub, theme::dim, row.right() - std::round(10 * s));
         }
         if (maxS > 0) p.scrollbar(ui::scrollThumb(body.right() - 9 * s, 5 * s, body.y, body.h, static_cast<float>(diags_.size()) * rowH, panelScroll_, maxS, 24 * s));
+    } else if (panelTab_ == 2) {
+        if (search_.hits.empty()) { p.labelCenter(body.x + body.w / 2, body.y, std::min(body.h, 80 * s), searchNeedle_.empty() ? "Search the project with Ctrl+Shift+F" : "No results", theme::dim); return; }
+        const float rowH = std::round(uiH() + 10 * s);
+        const float maxS = std::max(0.0f, static_cast<float>(search_.hits.size()) * rowH - body.h);
+        searchScroll_ = std::clamp(searchScroll_, 0.0f, maxS);
+        std::string lastPath;
+        for (std::size_t i = 0; i < search_.hits.size(); ++i) {
+            const float y = body.y + static_cast<float>(i) * rowH - searchScroll_;
+            if (y + rowH < body.y || y > body.bottom()) continue;
+            const auto& h = search_.hits[i];
+            const Rect row{body.x + std::round(6 * s), y, body.w - std::round(12 * s), rowH};
+            const bool vis = y >= body.y && y + rowH <= body.bottom();
+            const int id = BSearchRow0 + static_cast<int>(i);
+            if (vis) hits_.add(row, id);
+            if (vis && hits_.hot(id)) fill(row, theme::sideHover, 6 * s);
+            const std::string loc = std::format("{}:{}", h.path, h.line + 1);
+            const float w = std::min(uiW(loc), row.w * 0.4f);
+            p.label(row.x + std::round(8 * s), y, rowH, loc, theme::accent.mix(theme::text, 0.3f), row.x + std::round(8 * s) + w);
+            p.label(row.x + std::round(8 * s) + w + std::round(14 * s), y, rowH, h.text, theme::text.mix(theme::dim, 0.2f), row.right() - 8 * s);
+        }
+        if (maxS > 0) p.scrollbar(ui::scrollThumb(body.right() - 9 * s, 5 * s, body.y, body.h, static_cast<float>(search_.hits.size()) * rowH, searchScroll_, maxS, 24 * s));
     } else {
         const std::string& src = compiling_ ? compiler_.liveLog() : lastLog_;
         if (logLinesFrom_ != src.size()) {

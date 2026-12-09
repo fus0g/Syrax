@@ -30,7 +30,7 @@ enum MenuId : int {
     MNewFile = 1, MNewDoc, MTemplates, MOpenFolder, MOpenFile, MSave, MSaveAs, MSaveAll, MCloseTab, MCloseAll, MCloseProject, MQuit,
     MSidebar, MPdf, MProblems, MLog, MFind, MReplace, MGoto, MZoomIn, MZoomOut, MZoomReset, MSetMain, MShortcuts, MCompile, MSync,
     MBold, MItalic, MUnderline, MEmph, MMono, MMathInline, MMathDisplay, MItemize, MEnumerate, MTable, MFigure, MSymbols, MOutline,
-    MWordCount, MCheck, MZip, MClean,
+    MWordCount, MCheck, MZip, MClean, MSpell, MSpellLang, MFindFiles, MPdfFind, MCut, MCopy, MPaste, MSelectAll, MAddDict, MIgnore, MSuggest0 = 500,
     MTreeNewFile, MTreeNewFolder, MTreeRename, MTreeDelete, MTreeMain, MTreeRefresh, MTreeOpen,
 };
 
@@ -55,7 +55,7 @@ void App::openMenu(int which, const Rect& anchor) {
                        item(panelShown_ ? "Hide Problems and Log" : "Show Problems and Log", MProblems, "Ctrl+J"), sep(),
                        item("Find...", MFind, "Ctrl+F", hasText), item("Replace...", MReplace, "Ctrl+H", hasText), item("Go to Line...", MGoto, "Ctrl+G", hasText), sep(),
                        item("Zoom In", MZoomIn, "Ctrl+="), item("Zoom Out", MZoomOut, "Ctrl+-"), item("Reset Zoom", MZoomReset, "Ctrl+0"), sep(),
-                       item("Compile This File Instead", MSetMain, "Ctrl+Alt+M", t && !t->path.empty()), item("Keyboard Shortcuts", MShortcuts, "F1")};
+                       item("Find in PDF...", MPdfFind, "", pages_.isOpen()), item("Compile This File Instead", MSetMain, "Ctrl+Alt+M", t && !t->path.empty()), item("Keyboard Shortcuts", MShortcuts, "F1")};
     } else if (which == BMenuInsert) {
         menu_.items = {item("Bold", MBold, "Ctrl+B", hasText), item("Italic", MItalic, "Ctrl+I", hasText), item("Underline", MUnderline, "Ctrl+U", hasText), item("Emphasis", MEmph, "Ctrl+E", hasText), item("Monospace", MMono, "", hasText), sep(),
                        item("Inline Math  $...$", MMathInline, "Ctrl+M", hasText), item("Display Math  \\[...\\]", MMathDisplay, "Ctrl+Shift+M", hasText), sep(),
@@ -63,6 +63,7 @@ void App::openMenu(int which, const Rect& anchor) {
                        item("Table...", MTable, "", hasText), item("Figure...", MFigure, "", hasText), item("Math Symbols", MSymbols), item("Document Outline", MOutline)};
     } else if (which == BMenuTools) {
         menu_.items = {item("Check Document", MCheck, "", hasText), item("Word Count...", MWordCount, "", hasText), sep(),
+                       item(spellOn_ ? "Spell Check: on" : "Spell Check: off", MSpell), item("Spell Language: " + (spellLang_.empty() ? std::string("default") : spellLang_), MSpellLang), item("Find in Files...", MFindFiles, "Ctrl+Shift+F"), sep(),
                        item("Export Project as ZIP", MZip, "", tree_.isOpen()), item("Remove Auxiliary Files", MClean, "", tree_.isOpen())};
     } else if (which == -2) {   // a tab
         menu_.items = {item("Close", MCloseTab, "Ctrl+W"), item("Close All", MCloseAll, "Ctrl+Shift+W"), sep(), item("Compile This File Instead", MSetMain, "Ctrl+Alt+M", t && !t->path.empty())};
@@ -70,6 +71,39 @@ void App::openMenu(int which, const Rect& anchor) {
     auto p = painter();
     const float W = static_cast<float>(physical(wLog_, scale_)), H = static_cast<float>(physical(hLog_, scale_));
     menu_.place(p, anchor.x, anchor.bottom() + (anchor.h > 0 ? std::round(4 * S()) : 0), W, H);
+    menu_.open = true;
+    menu_.hover = -1;
+}
+
+void App::openEditorMenu(float x, float y) {
+    TextDocument* d = doc();
+    if (!d) return;
+    menu_ = {};
+    menuKind_ = -3;
+    spellWord_.clear();
+    const std::string& line = d->buf.line(d->cursor.line);
+    if (spellOn_ && spell_.available() && (d->lang == nullptr || d->lang->latex)) {
+        for (const auto& m : spell_.check(line)) {
+            if (d->cursor.col < m.col || d->cursor.col > m.col + m.len) continue;
+            spellWord_ = line.substr(static_cast<std::size_t>(m.col), static_cast<std::size_t>(m.len));
+            spellAt_ = {d->cursor.line, m.col};
+            spellLen_ = m.len;
+            const auto sug = spell_.suggest(spellWord_, 6);
+            for (std::size_t i = 0; i < sug.size(); ++i) menu_.items.push_back(item(sug[i], MSuggest0 + static_cast<int>(i)));
+            if (sug.empty()) menu_.items.push_back(item("No suggestions", 0, "", false));
+            menu_.items.push_back(item("Add \"" + spellWord_ + "\" to Dictionary", MAddDict));
+            menu_.items.push_back(item("Ignore", MIgnore));
+            menu_.items.push_back(sep());
+            menuSuggestions_ = sug;
+            break;
+        }
+    }
+    menu_.items.push_back(item("Cut", MCut, "Ctrl+X", d->hasSelection()));
+    menu_.items.push_back(item("Copy", MCopy, "Ctrl+C", d->hasSelection()));
+    menu_.items.push_back(item("Paste", MPaste, "Ctrl+V"));
+    menu_.items.push_back(item("Select All", MSelectAll, "Ctrl+A"));
+    auto p = painter();
+    menu_.place(p, x, y, static_cast<float>(physical(wLog_, scale_)), static_cast<float>(physical(hLog_, scale_)));
     menu_.open = true;
     menu_.hover = -1;
 }
@@ -94,6 +128,18 @@ void App::openTreeMenu(float x, float y) {
 }
 
 void App::menuCommand(int id) {
+    if (id >= MSuggest0 && id < MSuggest0 + 20) {
+        const std::size_t i = static_cast<std::size_t>(id - MSuggest0);
+        if (TextDocument* d = doc(); d && i < menuSuggestions_.size() && !spellWord_.empty()) {
+            d->buf.breakGroup();
+            d->select(spellAt_, {spellAt_.line, spellAt_.col + spellLen_});
+            d->replaceSelection(menuSuggestions_[i]);
+            d->buf.breakGroup();
+            lastEdit_ = Clock::now();
+        }
+        dirty_ = true;
+        return;
+    }
     switch (id) {
         case MBold: command("bold"); break;
         case MItalic: command("italic"); break;
@@ -112,6 +158,15 @@ void App::menuCommand(int id) {
         case MCheck: command("check"); break;
         case MZip: command("export-zip"); break;
         case MClean: command("clean-aux"); break;
+        case MSpell: command("spell"); break;
+        case MSpellLang: command("spell-language"); break;
+        case MFindFiles: command("find-in-files"); break;
+        case MPdfFind: command("pdf-find"); break;
+        case MCut: case MCopy: if (TextDocument* d = doc()) { if (d->hasSelection()) { win_.setClipboard(d->selectedText()); if (id == MCut) { d->buf.breakGroup(); d->deleteSelection(); } } } break;
+        case MPaste: if (TextDocument* d = doc()) { const std::string t = win_.clipboard(); if (!t.empty()) d->insertText(t); } break;
+        case MSelectAll: if (TextDocument* d = doc()) d->selectAll(); break;
+        case MAddDict: spell_.add(spellWord_); break;
+        case MIgnore: spell_.ignore(spellWord_); break;
         case MNewFile: command("new-file"); break;
         case MNewDoc: command("new-untitled"); break;
         case MTemplates: command("templates"); break;
@@ -180,6 +235,8 @@ void App::openPrompt(PromptKind k, const std::string& initial) {
         case PromptKind::Find: field("Find", seed); break;
         case PromptKind::Replace: field("Find", seed); field("Replace", ""); break;
         case PromptKind::GotoLine: field("Go to line", ""); break;
+        case PromptKind::FindInFiles: field("Find in files", seed); break;
+        case PromptKind::PdfFind: field("Find in PDF", ""); break;
         case PromptKind::NewFile: field("New file", initial); break;
         case PromptKind::NewFolder: field("New folder", initial); break;
         case PromptKind::Rename: field("Rename", initial); break;
@@ -196,6 +253,7 @@ void App::openPrompt(PromptKind k, const std::string& initial) {
 }
 
 void App::closePrompt() {
+    if (promptKind_ == PromptKind::PdfFind) { pdfFindHits_.clear(); pdfFindGroup_.clear(); pdfFindCur_ = -1; }
     promptKind_ = PromptKind::None;
     prompt_.clear();
     promptError_.clear();
@@ -238,6 +296,8 @@ bool App::promptKey(const KeyEvent& k) {
         const std::string text = prompt_[0].text;
         switch (promptKind_) {
             case PromptKind::Find: findStep(!k.shift); break;
+            case PromptKind::FindInFiles: runSearch(); break;
+            case PromptKind::PdfFind: pdfFindStep(!k.shift); break;
             case PromptKind::Replace: if (promptActive_ == 1) replaceOne(); else findStep(!k.shift); break;
             case PromptKind::GotoLine:
                 if (d) {
@@ -257,6 +317,7 @@ bool App::promptKey(const KeyEvent& k) {
     const std::string before = f.text;
     if (f.key(k, [this] { return win_.clipboard(); }, [this](const std::string& t) { win_.setClipboard(t); })) {
         promptError_.clear();
+        if (promptKind_ == PromptKind::PdfFind && f.text != before) pdfFindUpdate();
         if (promptActive_ == 0 && f.text != before && d && (promptKind_ == PromptKind::Find || promptKind_ == PromptKind::Replace) && !f.text.empty()) {
             if (d->find(f.text, true, matchCase_, true)) { ensureCursorVisible(*d); caret_.doc = nullptr; } else promptError_ = "No results";
         }
@@ -586,15 +647,16 @@ void App::drawDialog() {
         p.fill(r, dstyle_.mainBg, std::round(14 * s));
         dl_.ring(font_, r.x, r.y, r.w, r.h, theme::pillEdge, std::round(14 * s), std::max(1.0f, std::round(0.8f * s)));
         p.label(r.x + std::round(24 * s), r.y + std::round(18 * s), uiH(), "Keyboard shortcuts", theme::text);
-        static constexpr std::array<std::pair<std::string_view, std::string_view>, 26> keys = {{
+        static constexpr std::array<std::pair<std::string_view, std::string_view>, 32> keys = {{
             {"Ctrl+Enter / F5", "Compile"}, {"Ctrl+Alt+J", "Jump from the source to the PDF"}, {"Double-click in the PDF", "Jump from the PDF to the source"},
             {"Ctrl+S", "Save"}, {"Ctrl+Shift+S", "Save all"}, {"Ctrl+O", "Open folder"}, {"Ctrl+Alt+O", "Open file"},
             {"Ctrl+N", "New file"}, {"Ctrl+Shift+N", "New from template"}, {"Ctrl+W", "Close tab"}, {"Ctrl+Tab", "Next tab"},
-            {"Ctrl+B", "Show or hide the project"}, {"Ctrl+Alt+P", "Show or hide the PDF"}, {"Ctrl+J", "Problems and log"},
+            {"Ctrl+Alt+P", "Show or hide the PDF"}, {"Ctrl+J", "Problems and log"},
             {"Ctrl+F / Ctrl+H", "Find / replace"}, {"Ctrl+G", "Go to line"}, {"Ctrl+Space", "Completion"},
             {"Ctrl+/", "Comment lines"}, {"Ctrl+D", "Duplicate lines"}, {"Alt+Up / Down", "Move lines"},
             {"Ctrl+] / Ctrl+[", "Indent / outdent"}, {"Ctrl+Z / Ctrl+Y", "Undo / redo"}, {"Ctrl+= / Ctrl+-", "Zoom the editor"},
-            {"Ctrl+Alt+M", "Compile this file instead"}, {"Ctrl+Q", "Quit"}, {"F1", "This list"}}};
+            {"Ctrl+Alt+M", "Compile this file instead"}, {"Ctrl+B / I / U", "Bold / italic / underline"}, {"Ctrl+M", "Inline math  (Ctrl+Shift+M: display)"},
+            {"Ctrl+Shift+F", "Find in files"}, {"Ctrl+Shift+B", "Show or hide the sidebar"}, {"Right-click", "Spelling suggestions, cut / copy / paste"}, {"Ctrl+Q", "Quit"}, {"F1", "This list"}}};
         const float colW = (r.w - std::round(48 * s)) / 2;
         float y0 = r.y + std::round(18 * s) + uiH() + std::round(16 * s);
         const float rowH = std::round(uiH() + 7 * s);

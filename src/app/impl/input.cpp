@@ -51,7 +51,7 @@ bool App::shortcut(const KeyEvent& k) {
         case 'e': command("emph"); return true;
         case 'j': command("toggle-panel"); return true;
         case 'g': command("goto"); return true;
-        case 'f': command("find"); return true;
+        case 'f': command(k.shift ? "find-in-files" : "find"); return true;
         case 'h': command("replace"); return true;
         case 'w': command(k.shift ? "close-all" : "close-tab"); return true;
         case 'q': command("quit"); return true;
@@ -273,6 +273,11 @@ void App::onButton(Button b, bool pressed) {
             const int i = ui::TreeView{.rowH = treeRowH()}.rowAt(L_.sideList, treeScroll_, mx_, my_, static_cast<int>(tree_.rows().size()));
             if (i >= 0) tree_.select(tree_.rows()[static_cast<std::size_t>(i)].node->path.string());
             openTreeMenu(mx_, my_);
+        } else if (L_.editor.contains(mx_, my_) && doc()) {
+            TextDocument* d = doc();
+            const Pos at = posAt(*d, mx_, my_);
+            if (!d->hasSelection() || at.line < d->selBegin().line || at.line > d->selEnd().line) d->setCursor(at);
+            openEditorMenu(mx_, my_);
         } else if (L_.tabs.contains(mx_, my_)) {
             const int i = bar_.tabAt(mx_, my_);
             if (i >= 0) { cur_ = i; menuTarget_.clear(); openMenu(-2, {mx_, my_, 0, 0}); }
@@ -335,6 +340,7 @@ void App::onButton(Button b, bool pressed) {
 }
 
 void App::click(int id, bool) {
+    if (id >= BSearchRow0 && id < BProblemRow0) { openSearchHit(static_cast<std::size_t>(id - BSearchRow0)); return; }
     if (id >= BSymbol0 && id < BImgRow0) {
         const auto& groups = analysis::symbolGroups();
         const auto& syms = groups[static_cast<std::size_t>(std::clamp(symGroup_, 0, static_cast<int>(groups.size()) - 1))].symbols;
@@ -394,6 +400,8 @@ void App::click(int id, bool) {
         case BPdfHide: pdfShown_ = false; break;
         case BTabProblems: panelTab_ = 0; break;
         case BTabLog: panelTab_ = 1; break;
+        case BTabSearch: panelTab_ = 2; break;
+        case BPdfFind: command("pdf-find"); break;
         case BPanelHide: panelShown_ = false; break;
         case BSideNewFile: command("new-file"); break;
         case BSideNewFolder: command("new-folder"); break;
@@ -429,7 +437,8 @@ void App::onScroll(float dxPx, float dyPx, int stepsX, int stepsY) {
         return;
     }
     if (L_.panelBody.contains(mx_, my_)) {
-        if (panelTab_ == 0) panelScroll_ = std::max(0.0f, panelScroll_ + dy);
+        if (panelTab_ == 2) searchScroll_ = std::max(0.0f, searchScroll_ + dy);
+        else if (panelTab_ == 0) panelScroll_ = std::max(0.0f, panelScroll_ + dy);
         else { logView_.follow = false; logView_.scroll = std::max(0.0f, logView_.scroll + dy); }
         return;
     }

@@ -49,6 +49,8 @@ void App::loadSettings() {
         else if (k == "pdfW") pdfW_ = std::clamp(static_cast<float>(std::atof(v.c_str())), 0.0f, 1600.0f);
         else if (k == "panelH") panelH_ = std::clamp(static_cast<float>(std::atof(v.c_str())), 90.0f, 800.0f);
         else if (k == "folder") root_ = v;
+        else if (k == "spell") spellOn_ = v != "0";
+        else if (k == "spellLang") spellLang_ = v;
     }
 }
 
@@ -56,8 +58,15 @@ void App::saveSettings() const {
     const std::string p = settingsPath();
     std::error_code ec;
     fs::create_directories(fs::path(p).parent_path(), ec);
-    writeFile(p, std::format("auto={}\nsidebar={}\npdf={}\nsideW={:.0f}\npdfW={:.0f}\npanelH={:.0f}\nfolder={}\n", autoCompile_ ? 1 : 0, sidebar_ ? 1 : 0, pdfShown_ ? 1 : 0, sideW_,
-                             pdfW_, panelH_, root_));
+    writeFile(p, std::format("auto={}\nsidebar={}\npdf={}\nsideW={:.0f}\npdfW={:.0f}\npanelH={:.0f}\nfolder={}\nspell={}\nspellLang={}\n", autoCompile_ ? 1 : 0, sidebar_ ? 1 : 0, pdfShown_ ? 1 : 0, sideW_,
+                             pdfW_, panelH_, root_, spellOn_ ? 1 : 0, spellLang_));
+}
+
+void App::startSpell() {
+    spell_.stop();
+    if (!spellOn_ || !SpellChecker::installed()) return;
+    if (spellLang_.empty()) spellLang_ = SpellChecker::defaultLanguage();
+    spell_.start(spellLang_, true, (fs::path(settingsPath()).parent_path() / "personal.dic").string());
 }
 
 void App::setup(const Options& opt) {
@@ -70,6 +79,7 @@ void App::setup(const Options& opt) {
         else { openPath(fs::absolute(a).lexically_normal().string()); any = true; }
     }
     if (!any && !remembered.empty() && fs::is_directory(remembered)) openProject(remembered);
+    startSpell();
 }
 
 void App::setMessage(std::string m, bool error, float seconds) {
@@ -406,6 +416,21 @@ void App::command(std::string_view c) {
     else if (c == "prev-tab") { if (!tabs_.empty()) { cur_ = (cur_ + static_cast<int>(tabs_.size()) - 1) % static_cast<int>(tabs_.size()); closeCompletion(); } }
     else if (c == "shortcuts") openDialog(DialogKind::Shortcuts);
     else if (c == "reveal") revealCurrent();
+    else if (c == "spell") { spellOn_ = !spellOn_; startSpell(); setMessage(!spellOn_ ? "Spell checking off" : spell_.available() ? "Spell checking: " + spell_.language() : "Spell checking needs hunspell (and a dictionary) installed", spellOn_ && !spell_.available()); }
+    else if (c == "spell-language") {
+        const auto langs = SpellChecker::languages();
+        if (langs.empty()) setMessage("No hunspell dictionaries installed", true);
+        else {
+            const auto it = std::ranges::find(langs, spellLang_);
+            spellLang_ = langs[it == langs.end() ? 0 : static_cast<std::size_t>(it - langs.begin() + 1) % langs.size()];
+            spellOn_ = true;
+            startSpell();
+            setMessage("Spell checking language: " + spellLang_);
+        }
+    }
+    else if (c == "find-in-files") openPrompt(PromptKind::FindInFiles);
+    else if (c == "pdf-find") { if (!pages_.isOpen()) setMessage("Compile first to search the PDF", true); else { pdfShown_ = true; openPrompt(PromptKind::PdfFind); } }
+    else if (c == "search-panel") { panelShown_ = true; panelTab_ = 2; }
     else if (c == "bold") format("\\textbf{", "}");
     else if (c == "italic") format("\\textit{", "}");
     else if (c == "underline") format("\\underline{", "}");
@@ -584,6 +609,63 @@ void App::cleanAux() {
     }
     tree_.refresh();
     setMessage(n ? std::format("Removed {} auxiliary file{}", n, n == 1 ? "" : "s") : "Nothing to clean");
+}
+
+}  // namespace syrax
+
+// ------------------------------------------------------------------------------------------------ find in files, find in the PDF
+
+namespace syrax {
+
+void App::runSearch() {
+    if (prompt_.empty() || prompt_[0].text.empty()) return;
+    searchNeedle_ = prompt_[0].text;
+    fs::path base = root_;
+    if (base.empty()) if (Tab* t = cur(); t && !t->path.empty()) base = fs::path(t->path).parent_path();
+    if (base.empty()) { promptError_ = "Open a project folder first"; return; }
+    SearchOptions o;
+    o.matchCase = matchCase_;
+    search_ = searchFiles(base, searchNeedle_, o);
+    searchScroll_ = 0;
+    if (!search_.error.empty()) { promptError_ = "Invalid pattern"; return; }
+    closePrompt();
+    panelShown_ = true;
+    panelTab_ = 2;
+    setMessage(search_.hits.empty() ? "No results for \"" + searchNeedle_ + "\"" : std::format("{} match{} in {} file{}{}", search_.hits.size(), search_.hits.size() == 1 ? "" : "es", search_.files, search_.files == 1 ? "" : "s", search_.truncated ? " (stopped early)" : ""), search_.hits.empty());
+}
+
+void App::openSearchHit(std::size_t i) {
+    if (i >= search_.hits.size()) return;
+    const auto& h = search_.hits[i];
+    const fs::path base = root_.empty() ? (cur() ? fs::path(cur()->path).parent_path() : fs::path()) : fs::path(root_);
+    if (!openPath((base / h.path).lexically_normal().string(), h.line)) return;
+    if (TextDocument* d = doc()) { d->select({h.line, h.col}, {h.line, h.col + h.len}); ensureCursorVisible(*d); caret_.doc = nullptr; }
+}
+
+void App::pdfFindUpdate() {
+    pdfFindHits_.clear();
+    pdfFindGroup_.clear();
+    pdfFindCur_ = -1;
+    if (prompt_.empty() || prompt_[0].text.empty() || !pages_.isOpen()) return;
+    if (pdfTextFor_ != pdfPath_ || !pdfText_.loaded()) {
+        if (!pdfText_.load(pdfPath_)) { promptError_ = "pdftotext is not installed"; return; }
+        pdfTextFor_ = pdfPath_;
+    }
+    pdfFindHits_ = pdfText_.search(prompt_[0].text, matchCase_, &pdfFindGroup_);
+    if (pdfFindHits_.empty()) { promptError_ = "No results"; return; }
+    promptError_.clear();
+    pdfFindCur_ = -1;
+    pdfFindStep(true);
+}
+
+void App::pdfFindStep(bool forward) {
+    if (pdfFindGroup_.empty()) return;
+    const int n = pdfFindGroup_.back() + 1;
+    pdfFindCur_ = (pdfFindCur_ + (forward ? 1 : n - 1) + (pdfFindCur_ < 0 ? 0 : 0)) % n;
+    if (pdfFindCur_ < 0) pdfFindCur_ = 0;
+    for (std::size_t i = 0; i < pdfFindHits_.size(); ++i)
+        if (pdfFindGroup_[i] == pdfFindCur_) { view_.scrollToPoint(pdfFindHits_[i].page, pdfFindHits_[i].y); break; }
+    setMessage(std::format("{} of {} in the PDF", pdfFindCur_ + 1, n), false, 2);
 }
 
 }  // namespace syrax

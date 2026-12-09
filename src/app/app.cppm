@@ -22,6 +22,8 @@ import darksister.pictures;
 import darksister.raster;
 import darksister.splits;
 import darksister.syntax;
+import darksister.search;
+import darksister.spell;
 import darksister.synctex;
 import darksister.textbuffer;
 import darksister.textdocument;
@@ -56,7 +58,7 @@ enum Btn : int {
     BSideTabFiles, BSideTabOutline, BSideTabSymbols, BMenuInsert, BMenuTools,
     BDlgOk, BDlgCancel, BDlgDiscard, BDlgField, BDlgF0 = 900, BDlgChk0 = 950,   // wizard fields and check boxes: + i
     BDlgRow0 = 1000,   // template rows: BDlgRow0 + i
-    BOutlineRow0 = 20000, BSymGroup0 = 29000, BSymbol0 = 30000, BImgRow0 = 40000,
+    BOutlineRow0 = 20000, BSymGroup0 = 29000, BSymbol0 = 30000, BImgRow0 = 40000, BSearchRow0 = 60000, BTabSearch = 59000, BPdfFind = 59001,
     BProblemRow0 = 100000,                                          // problem rows: BProblemRow0 + i
 };
 
@@ -72,7 +74,7 @@ struct Tab {
     bool modified() const { return doc && doc->modified(); }
 };
 
-enum class PromptKind { None, Find, Replace, GotoLine, NewFile, NewFolder, Rename };
+enum class PromptKind { None, Find, Replace, GotoLine, NewFile, NewFolder, Rename, FindInFiles, PdfFind };
 enum class DialogKind { None, Templates, Confirm, Message, Shortcuts, Table, Figure, WordCount };
 
 // What the confirm dialog will do once the user decides.
@@ -117,6 +119,12 @@ private:
     void rebuildOutline();
     void format(std::string_view open, std::string_view close);   // wraps the selection (or an empty pair at the cursor)
     void insertSnippet(std::string_view text);      // text at the cursor; a `{}` marks where the cursor goes
+    void startSpell();
+    void openEditorMenu(float x, float y);
+    void runSearch();
+    void openSearchHit(std::size_t i);
+    void pdfFindUpdate();
+    void pdfFindStep(bool forward);
     void exportZip();
     void cleanAux();
     void openWizard(DialogKind k);
@@ -285,6 +293,23 @@ private:
     std::string message_;
     bool messageError_ = false;
     int hoverBtn_ = BNone;
+
+    // spelling, search
+    darksister::SpellChecker spell_;
+    bool spellOn_ = true;
+    std::string spellLang_;
+    std::string spellWord_;
+    std::vector<std::string> menuSuggestions_;
+    darksister::Pos spellAt_;
+    int spellLen_ = 0;
+    darksister::SearchResult search_;
+    std::string searchNeedle_;
+    float searchScroll_ = 0;
+    darksister::PdfText pdfText_;
+    std::string pdfTextFor_;
+    std::vector<darksister::PdfText::Hit> pdfFindHits_;
+    std::vector<int> pdfFindGroup_;
+    int pdfFindCur_ = -1;
 
     // sidebar sections, analysis
     int sideTab_ = 0;                                     // 0 files, 1 outline, 2 symbols
