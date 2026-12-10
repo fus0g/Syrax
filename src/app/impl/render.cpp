@@ -100,6 +100,7 @@ void App::draw() {
     dl_.clear();
     hits_.clear();
     bars_.clear();
+    spellWait_ = false;
     pics_.beginFrame();
     const float W = static_cast<float>(physical(wLog_, scale_)), H = static_cast<float>(physical(hLog_, scale_));
     const float m = L_.margin;
@@ -793,7 +794,9 @@ void App::drawEditor(TextDocument& d) {
                 const std::string& str = d.buf.line(ln);
                 if (str.size() > 2000) continue;
                 const std::size_t comment = [&] { for (std::size_t i = 0; i < str.size(); ++i) { if (str[i] == '\\') { ++i; continue; } if (str[i] == '%') return i; } return std::string::npos; }();
-                for (const auto& m : spell_.check(str)) {
+                std::vector<SpellChecker::Miss> misses;
+                if (!spell_.lookup(str, misses)) spellWait_ = true;   // never waits: a line that is not checked yet is drawn plain and redrawn when the answer arrives
+                for (const auto& m : misses) {
                     if (comment != std::string::npos && static_cast<std::size_t>(m.col) >= comment) continue;
                     const float x0 = baseX + static_cast<float>(displayCol(str, m.col, d.tabWidth)) * cell;
                     const float x1 = baseX + static_cast<float>(displayCol(str, m.col + m.len, d.tabWidth)) * cell;

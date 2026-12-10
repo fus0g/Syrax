@@ -346,6 +346,8 @@ private:
 
     // spelling, search
     darksister::SpellChecker spell_;
+    bool spellWait_ = false;          // a line was drawn before hunspell had answered for it
+    std::uint64_t spellGen_ = 0;
     bool spellOn_ = true;
     std::string spellLang_;
     std::string spellWord_;

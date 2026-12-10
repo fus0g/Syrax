@@ -168,7 +168,7 @@ int App::run(const Options& opt) {
     setup(opt);
 
     auto last = Clock::now();
-    while (running_ && win_.pump(dirty_ ? 0 : (compiling_ || pages_.busy() || fileDialog_.active() || !jobs_.empty() || sPending_ ? 30 : 250))) {
+    while (running_ && win_.pump(dirty_ ? 0 : (compiling_ || pages_.busy() || fileDialog_.active() || !jobs_.empty() || sPending_ || spellWait_ ? 30 : 250))) {
         const auto now = Clock::now();
         const float dt = std::chrono::duration<float>(now - last).count();
         last = now;
@@ -186,6 +186,7 @@ int App::run(const Options& opt) {
 
 bool App::update(Clock::time_point now, float dt) {
     bool animating = false;
+    if (const auto g = spell_.generation(); g != spellGen_) { spellGen_ = g; dirty_ = true; }
     if (focused_ && now - blinkAt_ > std::chrono::milliseconds(530)) { caretOn_ = !caretOn_; blinkAt_ = now; dirty_ = true; }
     if (!message_.empty() && now > msgUntil_) { message_.clear(); dirty_ = true; }
     if (!marks_.empty() && now > markUntil_) { marks_.clear(); dirty_ = true; }
@@ -525,6 +526,25 @@ void App::command(std::string_view c) {
         }
         writePng(std::string(c.substr(5)), 256, 256, rgba);
     }
+    else if (c == "bench") {   // test hook: scroll through the document and report the time per frame
+        TextDocument* d = doc();
+        if (!d) return;
+        double tu = 0, td = 0, worst = 0;
+        const int n = 120;
+        for (int i = 0; i < n; ++i) {
+            d->targetY = d->scrollY = static_cast<float>(i) * 400 * lh();
+            const auto t0 = Clock::now();
+            update(t0, 0.016f);
+            layout();
+            const auto t1 = Clock::now();
+            draw(); pics_.endFrame();
+            const auto t2 = Clock::now();
+            tu += std::chrono::duration<double, std::milli>(t1 - t0).count();
+            const double dd = std::chrono::duration<double, std::milli>(t2 - t1).count();
+            td += dd; worst = std::max(worst, dd);
+        }
+        std::println(std::cerr, "bench: update {:.2f} ms, draw {:.2f} ms avg, worst draw {:.2f} ms", tu / n, td / n, worst);
+    }
     else if (c.starts_with("bar:")) {   // test hook: grab a scrollbar at x,y0 and drag it to y1
         float x = 0, y0 = 0, y1 = 0;
         if (std::sscanf(std::string(c.substr(4)).c_str(), "%f:%f:%f", &x, &y0, &y1) == 3) { draw(); pics_.endFrame(); onMove(x, y0); onButton(Button::Left, true); onMove(x, (y0 + y1) / 2); onMove(x, y1); onButton(Button::Left, false); }
@@ -561,6 +581,7 @@ void App::screenshot(const Options& opt) {
         for (int i = 0; i < 4000; ++i) {
             update(Clock::now(), 0.016f);
             if (!jobs_.empty() || sPending_) { std::this_thread::sleep_for(std::chrono::milliseconds(15)); continue; }
+            if (spellWait_) { std::this_thread::sleep_for(std::chrono::milliseconds(15)); draw(); pics_.endFrame(); continue; }   // spelling answers arrive from a worker
             if (compiling_ || pages_.busy()) { std::this_thread::sleep_for(std::chrono::milliseconds(15)); if (pages_.busy() || compiling_) { if (pages_.isOpen() && !compiling_) { draw(); pics_.endFrame(); } continue; } }
             break;
         }
