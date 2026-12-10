@@ -512,6 +512,7 @@ void App::command(std::string_view c) {
     else if (c == "insert-table") openWizard(DialogKind::Table);
     else if (c == "insert-figure") openWizard(DialogKind::Figure);
     else if (c.starts_with("tool-install:")) toolsDownload(std::string(c.substr(13)));   // test hook: the Download button of the Tools dialog
+    else if (c.starts_with("tool-pkg:")) toolsInstallPackages(std::string(c.substr(9)));   // test hook: the Install button
     else if (c == "tools") { toolsCheck(false); openDialog(DialogKind::Tools); }
     else if (c == "wordcount") openWizard(DialogKind::WordCount);
     else if (c == "check") { runLint(); panelShown_ = true; panelTab_ = 0; setMessage(lintDiags_.empty() ? "No problems found in this file" : std::format("{} problem{} found", lintDiags_.size(), lintDiags_.size() == 1 ? "" : "s"), !lintDiags_.empty()); }

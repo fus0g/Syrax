@@ -22,7 +22,7 @@ void App::configureTools() {
         {"pdftoppm", "poppler", "renders the PDF preview (pdftoppm, pdfinfo, pdftotext)", 0, 0, Need::Required, "-v",
          {{"dnf", "poppler-utils"}, {"apt", "poppler-utils"}, {"pacman", "poppler"}, {"zypper", "poppler-tools"}, {"apk", "poppler-utils"}}},
         {"hunspell", "Hunspell", "spell checking (optional)", 0, 0, Need::Optional, "--version",
-         {{"dnf", "hunspell"}, {"apt", "hunspell"}, {"pacman", "hunspell"}, {"zypper", "hunspell"}, {"apk", "hunspell"}}},
+         {{"dnf", "hunspell hunspell-en-US"}, {"apt", "hunspell hunspell-en-us"}, {"pacman", "hunspell hunspell-en_us"}, {"zypper", "hunspell myspell-en_US"}, {"apk", "hunspell hunspell-en"}}},
         {"git", "Git", "the Source Control view and git marks in the editor (optional)", 2, 20, Need::Optional, "--version",
          {{"dnf", "git"}, {"apt", "git"}, {"pacman", "git"}, {"zypper", "git"}, {"apk", "git"}}},
     };
@@ -74,7 +74,37 @@ void App::toolsDownload(const std::string& id) {
     });
 }
 
+// Tools without an official binary: the system's package manager, asked through a graphical password prompt.
+void App::toolsInstallPackages(const std::string& id) {
+    if (toolDl_) return;
+    const auto it = std::ranges::find_if(tools_, [&](const auto& t) { return t.tool.id == id; });
+    if (it == tools_.end()) return;
+    toolDlError_.clear();
+    auto prog = std::make_shared<toolchain::Progress>();
+    toolDl_ = ToolDownload{id, prog};
+    spawn([this, id, prog, st = *it, distro = distro_] {
+        auto result = toolchain::installPackages(st, distro, *prog);
+        return std::function<void()>([this, id, result = std::move(result)]() {
+            toolDl_.reset();
+            if (!result.ok) {
+                toolDlError_ = result.error;
+                setMessage("Could not install " + id + ": " + result.error, true, 6);
+                dirty_ = true;
+                return;
+            }
+            if (id == "hunspell") startSpell();
+            setMessage(id + " installed", false, 4);
+            toolsCheck(false);
+        });
+    });
+}
+
 void App::toolsClick(int id) {
+    if (id >= BToolsPkg0 && id < BToolsPkg0 + 20) {
+        const auto i = static_cast<std::size_t>(id - BToolsPkg0);
+        if (i < tools_.size()) toolsInstallPackages(tools_[i].tool.id);
+        return;
+    }
     if (id >= BToolsDl0 && id < BToolsDl0 + 20) {
         const auto i = static_cast<std::size_t>(id - BToolsDl0);
         if (i < tools_.size()) toolsDownload(tools_[i].tool.id);
@@ -133,6 +163,13 @@ void App::drawToolsDialog(const Rect& area) {
             else if (t.tooOld) { status = std::format("{} - too old (need {}.{}+)", t.version, t.tool.minMajor, t.tool.minMinor); sc = warnC; }
             else status = (t.version.empty() ? "installed" : t.version) + (t.bundled ? "  (managed)" : "");
             float sx = right - 8 * s;
+            const bool pkg = !t.ok() && !dl && toolchain::canInstallPackages() && !toolchain::packageCommand(t, distro_).empty();
+            if (pkg && !toolDl_) {
+                const float bw = std::round(120 * s), bh2 = rowH - std::round(10 * s);
+                ui::button(p, hits_, dstyle_, {right - 8 * s - bw, ry + (rowH - bh2) / 2, bw, bh2}, "Install", BToolsPkg0 + static_cast<int>(i), true, 0xF01DA);
+                sx = right - 8 * s - bw - 12 * s;
+                reserve += bw + 12 * s;
+            }
             if (dl && !toolDl_) {
                 const float bw = std::round(120 * s), bh2 = rowH - std::round(10 * s);
                 ui::button(p, hits_, dstyle_, {right - 8 * s - bw, ry + (rowH - bh2) / 2, bw, bh2}, "Download", BToolsDl0 + static_cast<int>(i), true, 0xF01DA);

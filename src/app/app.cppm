@@ -60,7 +60,7 @@ enum Btn : int {
     BOpenFolder, BOpenFile, BNewDoc, BTemplates, BReveal,
     BSideTabFiles, BSideTabOutline, BSideTabSymbols, BMenuInsert, BMenuTools, BMenuEdit, BMenuHelp,
     BAct0 = 59100, BActFiles = BAct0, BActSearch, BActGit, BActBuild, BActProblems, BActPdf,
-    BToolsDl0 = 59200, BToolsRecheck = 59230, BToolsCopy, BToolsMute,
+    BToolsDl0 = 59200, BToolsPkg0 = 59260, BToolsRecheck = 59230, BToolsCopy, BToolsMute,
     BToolCompile, BToolStop, BToolSync, BToolAuto, BToolMain,
     BDlgOk, BDlgCancel, BDlgDiscard, BDlgField, BDlgF0 = 900, BDlgChk0 = 950,   // wizard fields and check boxes: + i
     BDlgRow0 = 1000,   // template rows: BDlgRow0 + i
@@ -376,6 +376,7 @@ private:
     std::optional<ToolDownload> toolDl_;
     void toolsCheck(bool atStart);
     void toolsDownload(const std::string& id);
+    void toolsInstallPackages(const std::string& id);
     void drawToolsDialog(const Rect& area);
     void toolsClick(int id);
     static void configureTools();
