@@ -112,6 +112,7 @@ void App::draw() {
     if (L_.side.w > 0) drawSidebar();
     if (L_.pdf.w > 0) drawPdfIsland();
     if (L_.panel.h > 0) drawPanel();
+    drawActivityBar();
     for (const Rect& r : {L_.island, L_.side, L_.pdf, L_.panel})
         if (r.w > 1 && r.h > 1) carve(r, -L_.radius);   // the four corners of every island
     const float t = std::max(1.0f, std::round(S() * 0.8f));
@@ -344,6 +345,41 @@ void App::drawToolbarTip() {
 }
 
 // ------------------------------------------------------------------------------------------------ sidebar
+
+// The activity bar at the right edge, as in Daemon: round icon buttons in outlined pills, the active view tinted with the accent.
+void App::drawActivityBar() {
+    const Rect& a = L_.activity;
+    if (a.w <= 0) return;
+    const float s = S();
+    const float cell = std::round(a.w - 20 * s), pad = std::round(3.5f * s), gap = std::round(2 * s);
+    const int ip = std::max(15, static_cast<int>(std::round(cell * 0.64f)));
+    auto p = painter();
+    struct Item { int id; char32_t glyph; bool active; };
+    const bool sideOn = sidebar_;
+    const std::array<std::vector<Item>, 2> groups = {{
+        {{BActFiles, 0xF13D2, sideOn && sideTab_ == 0}, {BActOutline, 0xF0279, sideOn && sideTab_ == 1}, {BActSymbols, 0xF0627, sideOn && sideTab_ == 2}},
+        {{BActBuild, 0xF1728, panelShown_ && panelTab_ == 1}, {BActProblems, 0xF002A, panelShown_ && panelTab_ == 0}, {BActSearch, 0xF0349, panelShown_ && panelTab_ == 2}, {BActPdf, 0xF0226, pdfShown_}},
+    }};
+    float y = a.y + std::round(6 * s);
+    const float w = cell + 2 * pad, x = a.x + (a.w - w) / 2;
+    const bool hasErr = !compileDiags_.empty() || !lintDiags_.empty();
+    for (const auto& g : groups) {
+        const float h = static_cast<float>(g.size()) * cell + static_cast<float>(g.size() - 1) * gap + 2 * pad + 2 * std::round(7 * s);
+        ui::pill(p, {x, y, w, h});
+        float iy = y + pad + std::round(7 * s);
+        for (const Item& it : g) {
+            const Rect r{x + pad, iy, cell, cell};
+            const bool hot = r.contains(mx_, my_);
+            if (hot && !it.active) fill(r, Color::rgb(0xffffff, 26), r.w / 2);
+            const Color col = it.active ? theme::accent.mix(Color::rgb(0xffffff), 0.14f) : Color::rgb(0xffffff);
+            ui::centeredGlyph(p, r, ip, it.glyph, col);
+            if (it.id == BActProblems && hasErr) ui::dot(p, r.x + r.w * 0.66f, r.y + r.h * 0.2f, std::round(7 * s), theme::danger);
+            hits_.add(r, it.id);
+            iy += cell + gap;
+        }
+        y += h + std::round(10 * s);
+    }
+}
 
 void App::drawSidebar() {
     const Rect& r = L_.side;

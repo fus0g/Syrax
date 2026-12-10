@@ -56,6 +56,7 @@ enum Btn : int {
     BPromptClose, BFindNext, BFindPrev, BFindCase, BReplaceOne, BReplaceAll,
     BOpenFolder, BOpenFile, BNewDoc, BTemplates, BReveal,
     BSideTabFiles, BSideTabOutline, BSideTabSymbols, BMenuInsert, BMenuTools, BMenuEdit, BMenuHelp,
+    BAct0 = 59100, BActFiles = BAct0, BActOutline, BActSymbols, BActBuild, BActProblems, BActSearch, BActPdf,
     BToolCompile, BToolStop, BToolSync, BToolAuto, BToolMain,
     BDlgOk, BDlgCancel, BDlgDiscard, BDlgField, BDlgF0 = 900, BDlgChk0 = 950,   // wizard fields and check boxes: + i
     BDlgRow0 = 1000,   // template rows: BDlgRow0 + i
@@ -202,6 +203,7 @@ private:
     void addRecentFile(const std::string& path);
     void autosave(Clock::time_point now);
     void drawSidebar();
+    void drawActivityBar();
     void drawOutline();
     void drawSymbols();
     void drawEditorIsland();
@@ -262,7 +264,7 @@ private:
     darksister::DrawList dl_;
     darksister::PictureCache pics_{256u << 20};
     float scale_ = 1;
-    float codePx_ = 15;
+    float codePx_ = 14;
     int wLog_ = 1360, hLog_ = 820;
     bool running_ = true, dirty_ = true, focused_ = true;
     std::uint64_t frames_ = 0;
@@ -287,7 +289,7 @@ private:
 
     // geometry and chrome
     struct Layout {
-        Rect title, status, side, sideHead, sideTabs, sideList, island, tabs, editor, minimap, pdf, pdfHead, pdfBody, panel, panelHead, panelBody, prompt;
+        Rect title, status, side, sideHead, sideTabs, sideList, island, tabs, editor, minimap, pdf, pdfHead, pdfBody, panel, panelHead, panelBody, prompt, activity;
         Rect gapSide, gapPdf, gapPanel;       // the strips that resize the islands when dragged
         float gutterW = 0, textX = 0, textW = 0, rowH = 26, radius = 12, margin = 5;
         bool csd = false;

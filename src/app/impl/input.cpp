@@ -390,6 +390,17 @@ void App::click(int id, bool) {
     }
     switch (id) {
         case BLogo: mbarToggle(); break;
+        case BActFiles: case BActOutline: case BActSymbols: {
+            const int t = id - BActFiles;
+            if (sidebar_ && sideTab_ == t) sidebar_ = false; else { sidebar_ = true; sideTab_ = t; }
+            break;
+        }
+        case BActBuild: case BActProblems: case BActSearch: {
+            const int t = id == BActBuild ? 1 : id == BActProblems ? 0 : 2;
+            if (panelShown_ && panelTab_ == t) panelShown_ = false; else { panelShown_ = true; panelTab_ = t; }
+            break;
+        }
+        case BActPdf: pdfShown_ = !pdfShown_; break;
         case BSideTabFiles: sideTab_ = 0; break;
         case BSideTabOutline: sideTab_ = 1; break;
         case BSideTabSymbols: sideTab_ = 2; break;

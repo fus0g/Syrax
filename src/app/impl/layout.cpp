@@ -30,21 +30,24 @@ void App::layout() {
     const float top = titleH + std::round(1 * s);
     const float bodyH = std::max(0.0f, H - statusH - top);
 
-    // columns: [sidebar] [editor over problems] [pdf]
-    float sideW = sidebar_ ? std::clamp(std::round(sideW_ * s), 150 * s, std::max(150 * s, W * 0.4f)) : 0;
-    const float free = W - 2 * m - (sideW > 0 ? sideW + m : 0);
+    // columns, as in Daemon: [pdf] [editor over the output panel] [sidebar] [activity bar]. Panels slide in and out.
+    const float act = std::round(50 * s);
+    float sideW = 0;
+    if (sidebar_) sideW = std::clamp(std::round(sideW_ * s), 150 * s, std::max(150 * s, W * 0.4f));
+    const float baseFree = W - 2 * m - act - (sideW > 0 ? sideW + m : 0);
     float pdfW = 0;
     if (pdfShown_) {
-        pdfW = pdfW_ > 0 ? std::round(pdfW_ * s) : std::round(free * 0.5f);
-        pdfW = std::clamp(pdfW, 260 * s, std::max(260 * s, free - 360 * s - m));
+        pdfW = pdfW_ > 0 ? std::round(pdfW_ * s) : std::round(baseFree * 0.45f);
+        pdfW = std::clamp(pdfW, 260 * s, std::max(260 * s, baseFree - 360 * s - m));
     }
-    const float centerW = std::max(0.0f, free - (pdfW > 0 ? pdfW + m : 0));
+    const float centerW = std::max(0.0f, baseFree - (pdfW > 0 ? pdfW + m : 0));
     float x = m;
-    L_.side = sideW > 0 ? Rect{x, top, sideW, bodyH} : Rect{};
-    if (sideW > 0) x += sideW + m;
+    L_.pdf = pdfW > 0 ? Rect{x, top, pdfW, bodyH} : Rect{};
+    if (pdfW > 0) x += pdfW + m;
     const Rect center{x, top, centerW, bodyH};
     x += centerW;
-    L_.pdf = pdfW > 0 ? Rect{x + m, top, pdfW, bodyH} : Rect{};
+    L_.side = sideW > 0 ? Rect{x + m, top, sideW, bodyH} : Rect{};
+    L_.activity = {W - act, top, act, bodyH};
 
     float panelH = 0;
     if (panelShown_) panelH = std::clamp(std::round(panelH_ * s), 90 * s, std::max(90 * s, bodyH * 0.65f));
@@ -72,8 +75,8 @@ void App::layout() {
     L_.textW = std::max(0.0f, L_.editor.w - L_.gutterW - mapW - 12 * s);
 
     // dividers: the strips between the islands
-    L_.gapSide = sideW > 0 ? Rect{L_.side.right(), top, m, bodyH} : Rect{};
-    L_.gapPdf = pdfW > 0 ? Rect{center.right(), top, m, bodyH} : Rect{};
+    L_.gapSide = sideW > 0 ? Rect{center.right(), top, m, bodyH} : Rect{};
+    L_.gapPdf = pdfW > 0 ? Rect{L_.pdf.right(), top, m, bodyH} : Rect{};
     L_.gapPanel = panelH > 0 ? Rect{center.x, L_.island.bottom(), center.w, m} : Rect{};
 
     if (pages_.isOpen() && pdfW > 0) view_.layout(pages_, L_.pdfBody, s);

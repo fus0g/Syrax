@@ -58,7 +58,7 @@ target_sources(Syrax PRIVATE
   src/app/impl/overlays.cpp)
 target_link_libraries(Syrax PRIVATE darksister::darksister)
 target_compile_options(Syrax PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
-target_compile_definitions(Syrax PRIVATE SYRAX_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(Syrax PRIVATE SYRAX_VERSION="${PROJECT_VERSION}" SYRAX_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 
 # ---------------------------------------------------------------------------
 # Tectonic engine: built from source with cargo and shipped next to Syrax (bin/tectonic).
@@ -96,4 +96,5 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/bundle/cache")
 endif()
 
 install(TARGETS Syrax RUNTIME DESTINATION bin)
+install(DIRECTORY third_party/fonts/ DESTINATION share/syrax/fonts)
 install(FILES ${darksister_SOURCE_DIR}/third_party/fonts/materialdesignicons.ttf DESTINATION share/darksister)

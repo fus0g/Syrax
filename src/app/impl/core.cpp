@@ -99,7 +99,7 @@ void App::setMessage(std::string m, bool error, float seconds) {
 
 void App::onResize(int w, int h, float s) {
     wLog_ = w; hLog_ = h;
-    if (s != scale_ || font_.cellW() <= 0) { scale_ = s; font_.setSizes(codePx_ * s, 14.0f * s); }
+    if (s != scale_ || font_.cellW() <= 0) { scale_ = s; font_.setSizes(codePx_ * s, 13.0f * s); }
     dirty_ = true;
 }
 
@@ -107,7 +107,19 @@ void App::onResize(int w, int h, float s) {
 
 int App::run(const Options& opt) {
     opt_ = opt;
-    if (auto r = font_.load(); !r) { std::println(std::cerr, "syrax: {}", r.error()); return 1; }
+    FontSources fonts;   // Daemon's fonts: JetBrains Mono Nerd Font for code, the Nerd symbols behind it
+    {
+        std::error_code ec;
+        const fs::path exe = fs::read_symlink("/proc/self/exe", ec);
+        for (const fs::path& dir : {ec ? fs::path() : exe.parent_path().parent_path() / "share/syrax/fonts", fs::path(SYRAX_SOURCE_DIR) / "third_party/fonts"})
+            if (!dir.empty() && fs::is_regular_file(dir / "SymbolsNerdFontMono-Regular.ttf", ec)) {
+                fonts.code = dir / "JetBrainsMonoNerdFontMono-Regular.ttf";
+                fonts.symbols = dir / "SymbolsNerdFontMono-Regular.ttf";
+                break;
+            }
+    }
+    if (const char* f = std::getenv("SYRAX_UI_FONT"); f && *f) fonts.ui = f;
+    if (auto r = font_.load(fonts); !r) { std::println(std::cerr, "syrax: {}", r.error()); return 1; }
     loadSettings();
     if (!opt.screenshot.empty()) { screenshot(opt); return 0; }
 
@@ -123,7 +135,7 @@ int App::run(const Options& opt) {
     if (auto r = win_.create("Syrax", 1360, 820, {.appId = "syrax"}); !r) { std::println(std::cerr, "syrax: {}", r.error()); return 1; }
     scale_ = win_.scale();
     wLog_ = win_.width(); hLog_ = win_.height();
-    font_.setSizes(15.0f * scale_, 14.0f * scale_);
+    font_.setSizes(14.0f * scale_, 13.0f * scale_);
     ren_.configure({.appName = "Syrax"});
     ren_.setSoftwarePresenter([this](std::span<const std::uint8_t> px, int w, int h, std::span<const IRect> damage) { return win_.presentPixels(px, w, h, damage); }, win_.supportsAlpha());
     ren_.setPictures(&pics_.atlas);
@@ -480,8 +492,8 @@ void App::command(std::string_view c) {
     else if (c == "side-outline") { sidebar_ = true; sideTab_ = 1; }
     else if (c == "side-symbols") { sidebar_ = true; sideTab_ = 2; }
     else if (c == "font-bigger" || c == "font-smaller" || c == "font-reset") {
-        codePx_ = c == "font-reset" ? 15.0f : std::clamp(codePx_ + (c == "font-bigger" ? 1.0f : -1.0f), 9.0f, 32.0f);
-        font_.setSizes(codePx_ * scale_, 14.0f * scale_);
+        codePx_ = c == "font-reset" ? 14.0f : std::clamp(codePx_ + (c == "font-bigger" ? 1.0f : -1.0f), 9.0f, 32.0f);
+        font_.setSizes(codePx_ * scale_, 13.0f * scale_);
         caret_.doc = nullptr;
     }
     dirty_ = true;
@@ -492,7 +504,7 @@ void App::command(std::string_view c) {
 void App::screenshot(const Options& opt) {
     wLog_ = opt.shotW; hLog_ = opt.shotH;
     scale_ = 1;
-    font_.setSizes(15.0f, 14.0f);
+    font_.setSizes(14.0f, 13.0f);
     setup(opt);
     focused_ = true;
     caretOn_ = true;
