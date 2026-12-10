@@ -122,6 +122,7 @@ bool App::saveTab(int i) {
     t.name = t.doc->name;
     if (t.path.ends_with(".bib")) refreshBib();
     refreshLabels();
+    savedForCompile(t.path);
     setMessage("Saved " + t.name);
     return true;
 }

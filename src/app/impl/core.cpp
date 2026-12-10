@@ -223,13 +223,8 @@ bool App::update(Clock::time_point now, float dt) {
             dirty_ = true;
         }
     }
-    // auto compile: a moment after the last change, save and compile
-    if (autoCompile_ && !compiling_ && lastEdit_ > caretReset_ - std::chrono::hours(1)) {
-        if (Tab* t = cur(); t && t->doc && t->modified() && !t->path.empty() && now - lastEdit_ > std::chrono::milliseconds(1400) && t->path.ends_with(".tex")) {
-            lastEdit_ = now + std::chrono::hours(24);
-            startCompile(true);
-        }
-    }
+    // auto compile: whenever a file is saved (Ctrl+S or autosave), compile as soon as the engine is free
+    if (compileOnSave_ && !compiling_) { compileOnSave_ = false; startCompile(true); }
     if (now - diskCheck_ > std::chrono::seconds(2)) { diskCheck_ = now; reloadChangedFiles(); }
     // the title bar: the menu bar slides out and back, a tooltip appears after the pointer rests on a toolbar button
     {
@@ -355,8 +350,10 @@ void App::startCompile(bool silent) {
     if (file.empty() && t && t->doc && t->path.ends_with(".tex")) file = t->path;
     if (file.empty()) { if (!silent) setMessage("Nothing to compile: open a .tex file", true); return; }
     // a saved file is what the engine reads
+    inCompileSave_ = true;
     for (std::size_t i = 0; i < tabs_.size(); ++i)
         if (tabs_[i]->doc && tabs_[i]->modified() && !tabs_[i]->path.empty()) saveTab(static_cast<int>(i));
+    inCompileSave_ = false;
     if (!fs::exists(file)) { setMessage("Save the document first", true); return; }
     compileSilent_ = silent;
     pdfMainTex_ = file;
@@ -450,7 +447,7 @@ void App::command(std::string_view c) {
     else if (c == "new-untitled") newUntitled();
     else if (c == "templates") openDialog(DialogKind::Templates);
     else if (c == "compile") startCompile(false);
-    else if (c == "auto") { autoCompile_ = !autoCompile_; setMessage(autoCompile_ ? "Auto compile on: saves and compiles after you stop typing" : "Auto compile off"); }
+    else if (c == "auto") { autoCompile_ = !autoCompile_; setMessage(autoCompile_ ? "Auto compile on: compiles whenever a file is saved (Ctrl+S or autosave)" : "Auto compile off"); }
     else if (c == "find") openPrompt(PromptKind::Find);
     else if (c == "replace") openPrompt(PromptKind::Replace);
     else if (c == "goto") openPrompt(PromptKind::GotoLine);
@@ -777,6 +774,7 @@ void App::autosave(Clock::time_point now) {
         if (auto r = t->doc->save(); !r) { setMessage("Autosave failed: " + r.error(), true, 7); continue; }
         t->name = t->doc->name;
         if (t->path.ends_with(".bib")) refreshBib();
+        savedForCompile(t->path);
         ++n;
     }
     if (n) { refreshLabels(); setMessage(n == 1 ? "Autosaved" : std::format("Autosaved {} files", n), false, 2); dirty_ = true; }

@@ -319,6 +319,9 @@ private:
     darksister::ui::LogView logView_;
     std::string tip_;
     bool autoCompile_ = false;
+    bool compileOnSave_ = false;      // a file was saved while Auto compile is on: compile as soon as the engine is free
+    bool inCompileSave_ = false;      // the saves that startCompile makes do not ask for another compile
+    void savedForCompile(const std::string& path) { if (autoCompile_ && !inCompileSave_ && (path.ends_with(".tex") || path.ends_with(".bib") || path.ends_with(".sty") || path.ends_with(".cls"))) compileOnSave_ = true; }
     std::string message_;
     bool messageError_ = false;
     int hoverBtn_ = BNone;
