@@ -1,0 +1,261 @@
+# Builds every package format. A version tag also PUBLISHES a release once the checks pass; a run by hand only builds.
+name: Packages
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      alpine:
+        description: Also try the Alpine build (currently fails inside GCC 15.2)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: fedora:45
+    steps:
+      - name: Install build and packaging tools
+        run: >
+          dnf -y install gcc-c++ libstdc++-devel libstdc++-static cmake ninja-build wayland-devel libxkbcommon-devel vulkan-headers
+          vulkan-loader-devel glslc git tar xz zstd curl findutils which file binutils rpm-build squashfs-tools
+          desktop-file-utils
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Check that the tag matches the version and the changelog
+        if: github.ref_type == 'tag'
+        run: tools/release-notes.sh "${GITHUB_REF_NAME#v}"
+      - name: Package
+        run: tools/package.sh deb rpm arch slackware tar run appimage snap source recipes
+      - name: Start the built program
+        run: ./build-release/syrax --version
+      - name: Check the glibc floor and the bundled assets
+        run: |
+          tools/check-glibc.sh build-release/stage
+          test -f build-release/stage/usr/share/darksister/materialdesignicons.ttf
+          test -f build-release/stage/usr/share/syrax/fonts/JetBrainsMonoNerdFontMono-Regular.ttf
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: dist/*
+          if-no-files-found: error
+
+  # Install each package on the distribution it is for and start the program.
+  verify:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: deb on Ubuntu 24.04
+            image: ubuntu:24.04
+            run: apt-get update && apt-get install -y ./syrax_*.deb && syrax --version
+          - name: deb on Debian 13
+            image: debian:trixie
+            run: apt-get update && apt-get install -y ./syrax_*.deb && syrax --version
+          - name: rpm on Fedora
+            image: fedora:latest
+            run: dnf -y install ./syrax-*.x86_64.rpm && syrax --version
+          - name: Arch Linux
+            image: archlinux:latest
+            run: pacman -Syu --noconfirm && pacman -U --noconfirm ./syrax-*.pkg.tar.zst && syrax --version
+          - name: tarball and run installer
+            image: ubuntu:24.04
+            run: >
+              apt-get update && apt-get install -y libvulkan1 xz-utils &&
+              tar -xJf syrax-*-linux-x86_64.tar.xz && ./syrax-*/bin/syrax --version &&
+              sh ./syrax-*.run /opt/d && /opt/d/bin/syrax --version
+          - name: AppImage
+            image: ubuntu:24.04
+            run: apt-get update && apt-get install -y libvulkan1 && chmod +x Syrax-*.AppImage && APPIMAGE_EXTRACT_AND_RUN=1 ./Syrax-*.AppImage --version
+    name: verify ${{ matrix.name }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: dist
+      - name: Install and start
+        env:
+          IMAGE: ${{ matrix.image }}
+          SCRIPT: ${{ matrix.run }}
+        run: docker run --rm -v "$PWD/dist:/dist" -w /dist "$IMAGE" sh -ec "$SCRIPT"
+
+  # The update flow itself, as root in each distribution: the freshly built package is installed, then `syrax --update --yes` is run
+  # against a fake newer release (tools/test-update.sh). Proves the detection, the file choice and the package manager's command.
+  update-flow:
+    needs: build
+    runs-on: ubuntu-latest
+    continue-on-error: true   # not yet proven on all of them
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: deb on Ubuntu 24.04, image: 'ubuntu:24.04', fmt: deb, prep: 'apt-get update && apt-get install -y curl ca-certificates', install: 'apt-get install -y ./syrax_*_amd64.deb'}
+          - {name: deb on Debian 13, image: 'debian:trixie', fmt: deb, prep: 'apt-get update && apt-get install -y curl ca-certificates', install: 'apt-get install -y ./syrax_*_amd64.deb'}
+          - {name: rpm on Fedora, image: 'fedora:latest', fmt: rpm, prep: 'true', install: 'dnf -y install ./syrax-*.x86_64.rpm'}
+          - {name: Arch Linux, image: 'archlinux:latest', fmt: arch, prep: 'pacman -Syu --noconfirm', install: 'pacman -U --noconfirm ./syrax-*.pkg.tar.zst'}
+    name: update ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: dist
+      - name: Install, then update
+        env:
+          IMAGE: ${{ matrix.image }}
+          FMT: ${{ matrix.fmt }}
+          PREP: ${{ matrix.prep }}
+          INSTALL: ${{ matrix.install }}
+        run: |
+          docker run --rm -v "$PWD/dist:/dist" -v "$PWD/tools:/tools:ro" -w /dist "$IMAGE" sh -ec "
+            $PREP
+            $INSTALL
+            case $FMT in deb) f=\$(ls syrax_*_amd64.deb);; rpm) f=\$(ls syrax-*.x86_64.rpm);; arch) f=\$(ls syrax-*.pkg.tar.zst);; esac
+            sh /tools/test-update.sh $FMT /dist/\$f"
+
+  verify-snap:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: dist
+      - name: Install and start
+        run: |
+          sudo apt-get update && sudo apt-get install -y libvulkan1
+          sudo snap install --dangerous --classic dist/*.snap
+          /snap/bin/syrax --version
+
+  verify-container:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: dist
+      - name: Build the image and start
+        run: |
+          docker build -f packaging/container/Containerfile -t syrax dist
+          docker run --rm syrax --version
+
+  flatpak:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: dist
+      - name: Install Flatpak and the runtime
+        run: |
+          sudo apt-get update && sudo apt-get install -y flatpak
+          flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak --user install -y flathub org.freedesktop.Platform//25.08 org.freedesktop.Sdk//25.08
+      - name: Bundle
+        run: |
+          mkdir -p out
+          packaging/flatpak/build.sh dist/syrax-*-linux-x86_64.tar.xz out
+          flatpak --user install -y out/*.flatpak
+      - uses: actions/upload-artifact@v7
+        with:
+          name: flatpak
+          path: out/*.flatpak
+          if-no-files-found: error
+
+  void:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: dist
+      - name: Build, install and start
+        run: |
+          mkdir -p out
+          docker run --rm -v "$PWD:/w" -w /w ghcr.io/void-linux/void-glibc-full:latest sh -ec '
+            xbps-install -Syu xbps
+            xbps-install -y xz
+            packaging/void/build.sh dist/syrax-*-linux-x86_64.tar.xz out
+            xbps-rindex -a out/*.xbps
+            xbps-install -y --repository="$PWD/out" syrax
+            syrax --version
+            rm -f out/*-repodata'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: void
+          path: out/*.xbps
+          if-no-files-found: error
+
+  nix:
+    needs: build
+    runs-on: ubuntu-latest
+    continue-on-error: true   # not yet proven
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: dist
+      - name: Build and start
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w nixos/nix sh -ec '
+            tarball="$(ls dist/syrax-*-linux-x86_64.tar.xz)"
+            version="${tarball#dist/syrax-}"; version="${version%-linux-x86_64.tar.xz}"
+            nix-channel --update
+            nix-build -E "with import <nixpkgs> {}; callPackage ./packaging/nix/package.nix { src = ./$tarball; version = \"$version\"; }"
+            ./result/bin/syrax --version'
+
+  alpine:
+    needs: build
+    runs-on: ubuntu-latest
+    if: ${{ inputs.alpine }}   # opt-in: Alpine's GCC 15.2 crashes on the C++ modules (docs/RELEASING.md)
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: dist
+      - name: Build
+        run: |
+          mkdir -p out
+          docker run --rm -v "$PWD:/w" -w /w alpine:edge sh -ec 'packaging/alpine/build.sh dist/syrax-*-source.tar.gz out'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: alpine
+          path: out/*.apk
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [build, verify, verify-snap, verify-container, flatpak, void, nix]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          tools/release-notes.sh "${TAG#v}" > notes.md
+          cd out
+          sha256sum * > SHA256SUMS
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Syrax ${TAG#v}" --notes-file ../notes.md *

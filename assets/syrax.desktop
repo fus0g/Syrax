@@ -2,11 +2,12 @@
 Type=Application
 Name=Syrax
 GenericName=LaTeX Editor
-Comment=Offline LaTeX editor
-Exec=Syrax %F
+Comment=Offline LaTeX editor with live PDF preview
+Exec=syrax %F
 Icon=syrax
 Terminal=false
 Categories=Office;Publishing;TextEditor;Development;
-MimeType=text/x-tex;
+MimeType=text/x-tex;application/x-tex;
+Keywords=latex;tex;pdf;editor;
 StartupWMClass=syrax
 StartupNotify=true

@@ -4,3 +4,7 @@ cmake-build-*/
 *.aux
 *.out
 *.synctex*
+build-release/
+dist/
+cmake-build-*/
+build/

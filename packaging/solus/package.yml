@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+# Solus recipe for Syrax @VERSION@:  sudo solbuild build package.yml
+name       : syrax
+version    : @VERSION@
+release    : 1
+source     :
+    - https://github.com/fus0g/syrax/releases/download/v@VERSION@/syrax-@VERSION@-linux-x86_64.tar.xz : @SHA256@
+license    : MIT
+component  : programming.ide
+homepage   : https://github.com/fus0g/syrax
+summary    : Offline LaTeX editor with live PDF preview
+description: |
+    An offline LaTeX editor for Linux with a live PDF preview, project search, git and a searchable LaTeX reference.
+rundep     :
+    - vulkan
+strip      : no
+install    : |
+    install -dm00755 $installdir/usr
+    cp -a bin lib share $installdir/usr/
+    echo managed > $installdir/usr/share/syrax/INSTALL_FORMAT   # eopkg updates it, not Syrax

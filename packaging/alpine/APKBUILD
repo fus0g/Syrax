@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MIT
+# Alpine uses musl, so this builds from source (the other binary packages need glibc).
+pkgname=syrax
+pkgver=@VERSION@
+pkgrel=0
+pkgdesc="Offline LaTeX editor with live PDF preview"
+url="https://github.com/fus0g/syrax"
+arch="x86_64"
+license="MIT"
+depends="vulkan-loader"
+# ninja-is-really-ninja: Alpine's default "ninja" is samurai, which cannot build C++ modules
+makedepends="cmake ninja-is-really-ninja wayland-dev libxkbcommon-dev vulkan-headers vulkan-loader-dev shaderc"
+source="$pkgname-$pkgver-source.tar.gz"
+builddir="$srcdir/$pkgname-$pkgver"
+options="!check"
+
+build() {
+	cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+	cmake --build build --target syrax -- -k 0   # report every failing file, not just the first
+}
+
+package() {
+	DESTDIR="$pkgdir" cmake --install build
+}

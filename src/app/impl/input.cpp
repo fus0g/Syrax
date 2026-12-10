@@ -413,6 +413,7 @@ void App::click(int id, bool) {
             break;
         }
         case BActPdf: pdfShown_ = !pdfShown_; break;
+        case BUpdateChip: openDialog(DialogKind::Update); break;
         case BRefTabHelp: refTab_ = 0; break;
         case BRefTabSymbols: refTab_ = 1; break;
         case BHelpField: helpFocus_ = true; fieldPress(helpQuery_, L_.sideList.x + 20 * S()); break;

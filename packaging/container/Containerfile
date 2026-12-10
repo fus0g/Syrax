@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# Syrax with a C++ toolchain in a container, from the .deb. Build with the .deb in the context directory:
+#   podman build -f Containerfile -t syrax dist/
+# Run on a Wayland session (GPU access needed):
+#   podman run --rm --userns=keep-id --device /dev/dri \
+#     -e XDG_RUNTIME_DIR=/tmp -e WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
+#     -v "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY:/tmp/$WAYLAND_DISPLAY" -v "$PWD:/work" -w /work syrax
+FROM docker.io/library/ubuntu:24.04
+COPY syrax_*_amd64.deb /tmp/syrax.deb
+RUN apt-get update && apt-get install -y /tmp/syrax.deb mesa-vulkan-drivers poppler-utils hunspell hunspell-en-us git curl ca-certificates \
+ && rm -rf /tmp/syrax.deb /var/lib/apt/lists/* \
+ && echo container > /usr/share/syrax/INSTALL_FORMAT
+# (the marker tells the updater that this copy is renewed by pulling a newer image, not by apt)
+ENTRYPOINT ["/usr/bin/syrax"]

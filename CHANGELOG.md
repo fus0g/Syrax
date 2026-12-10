@@ -1,0 +1,26 @@
+# Changelog
+
+All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
+uses [Semantic Versioning](https://semver.org/). Each release's notes on GitHub are its section of this file.
+
+## [Unreleased]
+
+## [2.0.0] - 2026-12-10
+
+### Added
+- **A new look and a new base.** Syrax now runs on [darksister](https://github.com/fus0g/darksister) in the island design of Daemon: the PDF on the left, the editor in the middle, a sidebar on the right with an activity bar, the build output and problems below the editor. Same fonts and sizes as Daemon, peach accent, a golden dragon icon.
+- **Sidebar views** from the activity bar: Files with the document Outline underneath (drag the divider to resize), project-wide Search and Replace (case, whole word, regex, include and exclude filters), Source Control (changes, history graph, branches, gutter marks in the editor, coloured names in the explorer) and Reference.
+- **Searchable LaTeX help**: about 300 entries (bold, italic, headings, lists, math, tables, figures, references, page layout, macros, ...). Type a word, click an entry to insert its code with the cursor in the first braces. The symbol palette is in the same view.
+- **Tools dialog** (Tools > Check Tools...): finds Tectonic, poppler, Hunspell and git and their versions. Tectonic is downloaded from its official releases with a verified checksum into Syrax's own folder; poppler, Hunspell and git are installed through your package manager with a graphical password prompt, or you copy the command.
+- **Updates**: Syrax checks GitHub for a newer release a few seconds after it starts and every six hours (Help > Check for Updates..., or switch it off there). A chip appears in the status bar; the dialog shows what is new and installs the release the way this copy was installed (deb, rpm, Arch, Slackware, Void, snap, Flatpak, AppImage, portable archive). Nothing is installed without a click, and a download is refused unless the release publishes its SHA-256. `syrax --check-update` and `syrax --update [--yes]` do the same in a terminal.
+- **Auto compile** compiles whenever a file is saved (Ctrl+S or autosave).
+- The last project and the open files come back at the next start. The window opens maximized.
+- Scrollbars of the sidebar lists, the PDF viewer and the bottom panel can be dragged.
+- Release packages for every common distribution: `.deb`, `.rpm`, Arch, Slackware, Void, AppImage, snap, Flatpak, a portable `.tar.xz` and `.run` installer, a container image and recipes for Nix, Guix, Gentoo and Solus, all built and checked by GitHub Actions.
+
+### Changed
+- The program is named `syrax` (it was `Syrax`).
+- The PDF view re-renders only when a resize has settled, so resizing the PDF no longer stutters.
+
+### Fixed
+- Scrolling a very large file no longer waits for the spell checker on every new line.

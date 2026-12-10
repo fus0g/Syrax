@@ -29,7 +29,7 @@ namespace {
 enum MenuId : int {
     MNewFile = 1, MNewDoc, MTemplates, MOpenFolder, MOpenFile, MSave, MSaveAs, MSaveAll, MCloseTab, MCloseAll, MCloseProject, MQuit,
     MSidebar, MPdf, MProblems, MLog, MFind, MReplace, MGoto, MZoomIn, MZoomOut, MZoomReset, MSetMain, MShortcuts, MCompile, MSync,
-    MUndo, MRedo, MFindMenu, MReplaceMenu, MGotoMenu, MComment, MProjects, MAutosave, MAutosaveEvery, MAbout, MBold, MItalic, MUnderline, MEmph, MMono, MMathInline, MMathDisplay, MItemize, MEnumerate, MTable, MFigure, MSymbols, MOutline,
+    MUndo, MRedo, MFindMenu, MReplaceMenu, MGotoMenu, MComment, MProjects, MAutosave, MAutosaveEvery, MAbout, MBold, MItalic, MUnderline, MEmph, MMono, MMathInline, MMathDisplay, MItemize, MEnumerate, MTable, MFigure, MSymbols, MOutline, MUpdates,
     MTools, MWordCount, MCheck, MZip, MClean, MSpell, MSpellLang, MFindFiles, MPdfFind, MCut, MCopy, MPaste, MSelectAll, MAddDict, MIgnore, MSuggest0 = 500,
     MTreeNewFile, MTreeNewFolder, MTreeRename, MTreeDelete, MTreeMain, MTreeRefresh, MTreeOpen,
 };
@@ -62,7 +62,7 @@ void App::openMenu(int which, const Rect& anchor) {
                        item("Find...", MFindMenu, "Ctrl+F", hasText), item("Replace...", MReplaceMenu, "Ctrl+H", hasText), item("Find in Files...", MFindFiles, "Ctrl+Shift+F"), item("Go to Line...", MGotoMenu, "Ctrl+G", hasText), sep(),
                        item("Toggle Comment", MComment, "Ctrl+/", hasText)};
     } else if (which == BMenuHelp) {
-        menu_.items = {item("Keyboard Shortcuts", MShortcuts, "F1"), item("About Syrax", MAbout)};
+        menu_.items = {item("Keyboard Shortcuts", MShortcuts, "F1"), sep(), item("Check for Updates...", MUpdates), item("About Syrax", MAbout)};
     } else if (which == BMenuInsert) {
         menu_.items = {item("Bold", MBold, "Ctrl+B", hasText), item("Italic", MItalic, "Ctrl+I", hasText), item("Underline", MUnderline, "Ctrl+U", hasText), item("Emphasis", MEmph, "Ctrl+E", hasText), item("Monospace", MMono, "", hasText), sep(),
                        item("Inline Math  $...$", MMathInline, "Ctrl+M", hasText), item("Display Math  \\[...\\]", MMathDisplay, "Ctrl+Shift+M", hasText), sep(),
@@ -201,6 +201,7 @@ void App::menuCommand(int id) {
         case MOutline: command("side-outline"); break;
         case MWordCount: command("wordcount"); break;
         case MTools: command("tools"); break;
+        case MUpdates: command("updates"); break;
         case MCheck: command("check"); break;
         case MZip: command("export-zip"); break;
         case MClean: command("clean-aux"); break;
@@ -213,7 +214,7 @@ void App::menuCommand(int id) {
         case MProjects: command("projects"); break;
         case MAutosave: command("autosave"); break;
         case MAutosaveEvery: command("autosave-every"); break;
-        case MAbout: setMessage(std::format("Syrax {}: a LaTeX editor on darksister, MIT licence", SYRAX_VERSION), false, 6); break;
+        case MAbout: setMessage(std::format("Syrax {}: a LaTeX editor on darksister, MIT licence", SYRAX_VERSION_FULL), false, 6); break;
         case MSpell: command("spell"); break;
         case MSpellLang: command("spell-language"); break;
         case MFindFiles: command("find-in-files"); break;
@@ -567,6 +568,7 @@ void App::dialogClick(int id, bool dbl) {
             else if (id == BDlgCancel || id == -1) closeDialog();
             break;
         case DialogKind::Tools: toolsClick(id); break;
+        case DialogKind::Update: updatesClick(id); break;
         case DialogKind::Confirm:
             if (id == BDlgOk) runPending(true);
             else if (id == BDlgDiscard) runPending(false);
@@ -677,6 +679,7 @@ void App::drawDialog() {
         return;
     }
     if (dialog_ == DialogKind::Tools) { drawToolsDialog(area); return; }
+    if (dialog_ == DialogKind::Update) { drawUpdateDialog(area); return; }
     if (dialog_ == DialogKind::Projects) { drawProjects(ui::modalPanel(hits_, area, s, 840, 500)); return; }
     if (dialog_ == DialogKind::Table || dialog_ == DialogKind::Figure || dialog_ == DialogKind::WordCount) {
         const bool table = dialog_ == DialogKind::Table, figure = dialog_ == DialogKind::Figure;

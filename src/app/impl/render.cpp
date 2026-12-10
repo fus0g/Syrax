@@ -992,6 +992,11 @@ void App::drawStatus() {
     auto p = painter();
     ui::StatusRow row(p, r, r.w - std::round(16 * s), std::round(18 * s));
     float leftEnd = r.x + std::round(16 * s);
+    if (upRel_ && (upState_ == UpState::Available || upState_ == UpState::Done || upState_ == UpState::Failed || upState_ == UpState::Downloading || upState_ == UpState::Installing)) {   // an update waits
+        const float before = row.x;
+        row.text(upState_ == UpState::Done ? "Restart to update" : upState_ == UpState::Downloading || upState_ == UpState::Installing ? "Updating..." : "Update " + upRel_->version, theme::accent);
+        hits_.add({row.x, r.y, before - row.x, r.h}, BUpdateChip);
+    }
     Tab* t = cur();
     if (t && t->doc) {
         TextDocument& d = *t->doc;

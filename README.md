@@ -1,6 +1,6 @@
 # Syrax
 
-An offline LaTeX editor for Linux, built on [darksister](../darksister) (C++23 modules, Wayland/X11, Vulkan) in the island design language of Daemon. The [Tectonic](https://tectonic-typesetting.github.io/) engine is compiled from source alongside it.
+An offline LaTeX editor for Linux, built on [darksister](../darksister) (C++23 modules, Wayland/X11, Vulkan) in the island design language of Daemon. The [Tectonic](https://tectonic-typesetting.github.io/) TeX engine is downloaded on first use (or compiled alongside it when building from source with cargo).
 
 ## Features
 - Project tree, tabs, syntax highlighting for LaTeX and BibTeX, minimap, find/replace, go to line.
@@ -20,13 +20,30 @@ Not included: real-time collaboration, comments and track changes, history on a 
 
 Press F1 in the app for every shortcut.
 
+## Install
+Every release on the [releases page](https://github.com/fus0g/syrax/releases) has the packages below; `SHA256SUMS` lists their checksums.
+
+| Distribution | File |
+|---|---|
+| Ubuntu, Debian, Mint, Pop!_OS | `syrax_<version>-1_amd64.deb` (`sudo apt install ./syrax_*.deb`) |
+| Fedora, RHEL, openSUSE | `syrax-<version>-1.x86_64.rpm` (`sudo dnf install ./syrax-*.rpm`) |
+| Arch, Manjaro | `syrax-<version>-1-x86_64.pkg.tar.zst` (`sudo pacman -U ...`) |
+| Slackware | `syrax-<version>-x86_64-1_syrax.txz` |
+| Void | `syrax-<version>_1.x86_64.xbps` |
+| Any | `Syrax-<version>-x86_64.AppImage`, `syrax-<version>-linux-x86_64.tar.xz`, `syrax-<version>-x86_64.run` (`sh syrax-*.run ~/.local`), a snap, a Flatpak bundle, a container image |
+| Nix, Guix, Gentoo, Solus | recipes in `syrax-<version>-recipes.tar.xz` |
+
+The packages need glibc 2.38 or newer and a Vulkan driver. The first start offers to download the Tectonic TeX engine and to install
+poppler (PDF preview), Hunspell (spelling) and git (Tools > Check Tools...). Syrax checks for new releases and can install them itself
+(`docs/UPDATES.md`; `syrax --check-update`, `syrax --update`). How releases are made: `docs/RELEASING.md`.
+
 ## Build
 Needs GCC 15+ with `import std`, CMake 4.3+, Ninja, Vulkan SDK, Wayland/X11 and xkbcommon development packages, cargo (for Tectonic) and poppler-utils at run time.
 
 ```
 cmake -S . -B build -G Ninja
 ninja -C build
-build/Syrax [folder-or-file ...]
+build/syrax [folder-or-file ...]
 ```
 
 darksister is taken from `../darksister` when present, otherwise fetched. `-DSYRAX_BUILD_TECTONIC=OFF` skips building the engine (a `tectonic` on `PATH` is used instead).

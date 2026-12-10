@@ -30,6 +30,7 @@ import darksister.synctex;
 import darksister.textbuffer;
 import darksister.textdocument;
 import darksister.toolchain;
+import darksister.update;
 import darksister.util;
 import darksister.vulkan;
 import darksister.wayland;
@@ -51,6 +52,9 @@ struct Options {
 
 // The whole program: argument parsing and the run loop (kept out of main.cpp, where the module-aware compiler struggles).
 int run(int argc, char** argv);
+// syrax --check-update / --update [--yes] (impl/updates.cpp)
+int updateCli(bool install, bool yes);
+void configureUpdates();
 // The application icon: size*size premultiplied ARGB pixels (a peach "S" on a dark tile).
 std::vector<std::uint32_t> appIconPixels(int size);
 
@@ -63,6 +67,7 @@ enum Btn : int {
     BOpenFolder, BOpenFile, BNewDoc, BTemplates, BReveal,
     BRefTabHelp, BRefTabSymbols, BHelpField, BOutlineHead, BMenuInsert, BMenuTools, BMenuEdit, BMenuHelp,
     BAct0 = 59100, BActFiles = BAct0, BActSearch, BActGit, BActRef, BActBuild, BActProblems, BActPdf,
+    BUpdateChip = 59300, BUpdInstall, BUpdRestart, BUpdSkip, BUpdRetry, BUpdPage, BUpdCopy, BUpdAuto,
     BToolsDl0 = 59200, BToolsPkg0 = 59260, BToolsRecheck = 59230, BToolsCopy, BToolsMute,
     BToolCompile, BToolStop, BToolSync, BToolAuto, BToolMain,
     BDlgOk, BDlgCancel, BDlgDiscard, BDlgField, BDlgF0 = 900, BDlgChk0 = 950,   // wizard fields and check boxes: + i
@@ -85,7 +90,7 @@ struct Tab {
 };
 
 enum class PromptKind { None, Find, Replace, GotoLine, NewFile, NewFolder, Rename, PdfFind };
-enum class DialogKind { None, Templates, Confirm, Message, Shortcuts, Table, Figure, WordCount, Projects, Tools };
+enum class DialogKind { None, Templates, Confirm, Message, Shortcuts, Table, Figure, WordCount, Projects, Tools, Update };
 
 // What the confirm dialog will do once the user decides.
 struct PendingAction {
@@ -405,6 +410,23 @@ private:
     void toolsCheck(bool atStart);
     void toolsDownload(const std::string& id);
     void toolsInstallPackages(const std::string& id);
+
+    // ---- updates (impl/updates.cpp)
+    enum class UpState { Idle, Checking, Available, Downloading, Installing, Done, Failed };
+    UpState upState_ = UpState::Idle;
+    darksister::update::Install upInst_;
+    std::optional<darksister::update::Release> upRel_;
+    std::string upError_, upCommand_, upSkipped_, upToastFor_;
+    bool upUpToDate_ = false;
+    bool checkUpdates_ = true;
+    Clock::time_point upNext_ = Clock::now() + std::chrono::seconds(15);
+    std::shared_ptr<darksister::toolchain::Progress> upProg_;
+    void updatesTick(Clock::time_point now);
+    void updatesCheck(bool manual);
+    void updatesInstall();
+    void updatesRestart();
+    void updatesClick(int id);
+    void drawUpdateDialog(const Rect& area);
     void drawToolsDialog(const Rect& area);
     void toolsClick(int id);
     static void configureTools();
