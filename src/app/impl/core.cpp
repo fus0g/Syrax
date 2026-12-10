@@ -48,7 +48,9 @@ void App::loadSettings() {
         else if (k == "sideW") sideW_ = std::clamp(static_cast<float>(std::atof(v.c_str())), 150.0f, 600.0f);
         else if (k == "pdfW") pdfW_ = std::clamp(static_cast<float>(std::atof(v.c_str())), 0.0f, 1600.0f);
         else if (k == "panelH") panelH_ = std::clamp(static_cast<float>(std::atof(v.c_str())), 90.0f, 800.0f);
-        else if (k == "folder") root_ = v;
+        else if (k == "folder") { root_ = v; lastRoot_ = v; }
+        else if (k == "tab") sessionTabs_.push_back(v);
+        else if (k == "curTab") sessionCur_ = std::atoi(v.c_str());
         else if (k == "recent") { if (recentProjects_.size() < 20) recentProjects_.push_back(v); }
         else if (k == "recentFile") { if (recentFiles_.size() < 30) recentFiles_.push_back(v); }
         else if (k == "autosave") autosave_ = v != "0";
@@ -65,8 +67,10 @@ void App::saveSettings() const {
     std::string recents;
     for (const auto& r : recentProjects_) recents += "recent=" + r + "\n";
     for (const auto& r : recentFiles_) recents += "recentFile=" + r + "\n";
+    for (const auto& t : tabs_) if (!t->path.empty()) recents += "tab=" + t->path + "\n";
+    recents += std::format("curTab={}\n", std::max(0, static_cast<int>(std::ranges::count_if(tabs_ | std::views::take(std::max(0, cur_)), [](const auto& t) { return !t->path.empty(); }))));
     writeFile(p, recents + std::format("autosave={}\nautosaveSec={}\n", autosave_ ? 1 : 0, autosaveSec_) + std::format("auto={}\nsidebar={}\npdf={}\nsideW={:.0f}\npdfW={:.0f}\npanelH={:.0f}\nfolder={}\nspell={}\nspellLang={}\n", autoCompile_ ? 1 : 0, sidebar_ ? 1 : 0, pdfShown_ ? 1 : 0, sideW_,
-                             pdfW_, panelH_, root_, spellOn_ ? 1 : 0, spellLang_));
+                             pdfW_, panelH_, lastRoot_, spellOn_ ? 1 : 0, spellLang_));
 }
 
 void App::startSpell() {
@@ -85,7 +89,18 @@ void App::setup(const Options& opt) {
         if (fs::is_directory(a, ec)) { openProject(fs::absolute(a).lexically_normal().string()); any = true; }
         else { openPath(fs::absolute(a).lexically_normal().string()); any = true; }
     }
-    if (!any && !remembered.empty() && fs::is_directory(remembered)) openProject(remembered);
+    if (!any && !remembered.empty() && fs::is_directory(remembered)) {
+        openProject(remembered);
+        std::vector<std::string> files;
+        for (const auto& f : sessionTabs_) { std::error_code ec; if (fs::is_regular_file(f, ec)) files.push_back(f); }
+        if (!files.empty()) {   // the files that were open last time, in their order, with the same one in front
+            closeAllTabs();
+            for (const auto& f : files) openPath(f);
+            if (!tabs_.empty()) cur_ = std::clamp(sessionCur_, 0, static_cast<int>(tabs_.size()) - 1);
+            caret_.doc = nullptr;
+        }
+    }
+    sessionTabs_.clear();
     startSpell();
     if (opt.screenshot.empty() && !any && tabs_.empty() && root_.empty() && (!recentProjects_.empty() || !recentFiles_.empty())) openDialog(DialogKind::Projects);
 }

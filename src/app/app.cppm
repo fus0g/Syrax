@@ -278,6 +278,9 @@ private:
     int untitled_ = 0;
     darksister::FileTree tree_;
     std::string root_;
+    std::string lastRoot_;                                // the project to reopen next time (kept when a file is opened on its own)
+    std::vector<std::string> sessionTabs_;                // the files that were open, restored with the project
+    int sessionCur_ = 0;
     std::string mainFile_;                 // the document that is compiled (empty: the current tab's)
     darksister::ui::TabBar bar_;
     darksister::ui::CaretAnimator caret_;

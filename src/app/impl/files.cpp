@@ -69,6 +69,7 @@ bool App::openText(const std::string& path) {
     tabs_.push_back(std::move(t));
     cur_ = static_cast<int>(tabs_.size()) - 1;
     addRecentFile(path);
+    saveSettings();
     refreshLabels();
     return true;
 }
@@ -158,6 +159,7 @@ void App::closeTab(int i, bool) {
     caret_.doc = nullptr;
     refreshLabels();
     dirty_ = true;
+    saveSettings();
 }
 
 void App::closeAllTabs() {
@@ -181,6 +183,7 @@ void App::openProject(const std::string& dir) {
     std::string err;
     if (!tree_.open(dir, err)) { setMessage(err.empty() ? "cannot open " + dir : err, true); return; }
     root_ = dir;
+    lastRoot_ = dir;
     addRecentProject(dir);
     mainFile_ = findMainFile();
     treeScroll_ = 0;
@@ -207,6 +210,7 @@ void App::closeProject() {
     closeAllTabs();
     tree_ = FileTree{};
     root_.clear();
+    lastRoot_.clear();
     mainFile_.clear();
     pages_.close();
     pdfPath_.clear();
