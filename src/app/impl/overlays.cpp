@@ -290,7 +290,6 @@ void App::openPrompt(PromptKind k, const std::string& initial) {
         case PromptKind::Find: field("Find", seed); break;
         case PromptKind::Replace: field("Find", seed); field("Replace", ""); break;
         case PromptKind::GotoLine: field("Go to line", ""); break;
-        case PromptKind::FindInFiles: field("Find in files", seed); break;
         case PromptKind::PdfFind: field("Find in PDF", ""); break;
         case PromptKind::NewFile: field("New file", initial); break;
         case PromptKind::NewFolder: field("New folder", initial); break;
@@ -351,7 +350,6 @@ bool App::promptKey(const KeyEvent& k) {
         const std::string text = prompt_[0].text;
         switch (promptKind_) {
             case PromptKind::Find: findStep(!k.shift); break;
-            case PromptKind::FindInFiles: runSearch(); break;
             case PromptKind::PdfFind: pdfFindStep(!k.shift); break;
             case PromptKind::Replace: if (promptActive_ == 1) replaceOne(); else findStep(!k.shift); break;
             case PromptKind::GotoLine:

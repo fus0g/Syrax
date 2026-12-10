@@ -12,6 +12,8 @@ import darksister.filedialog;
 import darksister.filetree;
 import darksister.font;
 import darksister.geometry;
+import darksister.git;
+import darksister.projsearch;
 import darksister.icons;
 import darksister.image;
 import darksister.input;
@@ -56,11 +58,11 @@ enum Btn : int {
     BPromptClose, BFindNext, BFindPrev, BFindCase, BReplaceOne, BReplaceAll,
     BOpenFolder, BOpenFile, BNewDoc, BTemplates, BReveal,
     BSideTabFiles, BSideTabOutline, BSideTabSymbols, BMenuInsert, BMenuTools, BMenuEdit, BMenuHelp,
-    BAct0 = 59100, BActFiles = BAct0, BActOutline, BActSymbols, BActBuild, BActProblems, BActSearch, BActPdf,
+    BAct0 = 59100, BActFiles = BAct0, BActSearch, BActGit, BActBuild, BActProblems, BActPdf,
     BToolCompile, BToolStop, BToolSync, BToolAuto, BToolMain,
     BDlgOk, BDlgCancel, BDlgDiscard, BDlgField, BDlgF0 = 900, BDlgChk0 = 950,   // wizard fields and check boxes: + i
     BDlgRow0 = 1000,   // template rows: BDlgRow0 + i
-    BOutlineRow0 = 20000, BSymGroup0 = 29000, BSymbol0 = 30000, BImgRow0 = 40000, BDlgRecent0 = 70000, BDlgRecentDel0 = 70200, BDlgProjTab0 = 70400, BSearchRow0 = 60000, BTabSearch = 59000, BPdfFind = 59001,
+    BOutlineRow0 = 20000, BSymGroup0 = 29000, BSymbol0 = 30000, BImgRow0 = 40000, BDlgRecent0 = 70000, BDlgRecentDel0 = 70200, BDlgProjTab0 = 70400, BPdfFind = 59001,
     BProblemRow0 = 100000,                                          // problem rows: BProblemRow0 + i
 };
 
@@ -76,7 +78,7 @@ struct Tab {
     bool modified() const { return doc && doc->modified(); }
 };
 
-enum class PromptKind { None, Find, Replace, GotoLine, NewFile, NewFolder, Rename, FindInFiles, PdfFind };
+enum class PromptKind { None, Find, Replace, GotoLine, NewFile, NewFolder, Rename, PdfFind };
 enum class DialogKind { None, Templates, Confirm, Message, Shortcuts, Table, Figure, WordCount, Projects };
 
 // What the confirm dialog will do once the user decides.
@@ -123,8 +125,6 @@ private:
     void insertSnippet(std::string_view text);      // text at the cursor; a `{}` marks where the cursor goes
     void startSpell();
     void openEditorMenu(float x, float y);
-    void runSearch();
-    void openSearchHit(std::size_t i);
     void pdfFindUpdate();
     void pdfFindStep(bool forward);
     void exportZip();
@@ -342,9 +342,6 @@ private:
     std::vector<std::string> menuSuggestions_;
     darksister::Pos spellAt_;
     int spellLen_ = 0;
-    darksister::SearchResult search_;
-    std::string searchNeedle_;
-    float searchScroll_ = 0;
     darksister::PdfText pdfText_;
     std::string pdfTextFor_;
     std::vector<darksister::PdfText::Hit> pdfFindHits_;
@@ -353,6 +350,115 @@ private:
 
     // sidebar sections, analysis
     int sideTab_ = 0;                                     // 0 files, 1 outline, 2 symbols
+    int sideView_ = 0;                                    // the right-hand island: 0 files (with outline, symbols), 1 search, 2 git
+
+    // ---- background work: a job runs on a worker thread and returns what to apply on the main thread
+    std::vector<std::future<std::function<void()>>> jobs_;
+    void spawn(std::function<std::function<void()>()> work) {
+        // A detached thread (not std::async, whose future blocks on destruction): closing the window never waits for a slow git call.
+        std::packaged_task<std::function<void()>()> task(std::move(work));
+        jobs_.push_back(task.get_future());
+        std::thread(std::move(task)).detach();
+    }
+    void pollJobs();
+
+    // ---- helpers for the sidebar views
+    float uiLabel(float x, float y, float h, std::string_view t, Color c, float maxX = std::numeric_limits<float>::infinity());
+    void uiLabelC(float cx, float y, float h, std::string_view t, Color c);
+    void fieldPress(darksister::LineEdit& t, float textX);
+    void drawField(const Rect& r, darksister::LineEdit& t, bool focused, std::string_view placeholder, float rightPad);
+
+    // ---- search (the sidebar's Search view): project-wide find and replace
+    struct SRow { int file, match; };
+    struct SHit { Rect r; int kind; };
+    darksister::LineEdit sQuery_, sReplace_, sInclude_, sExclude_;
+    int sFocus_ = -1;                                     // 0 query, 1 replace, 2 include, 3 exclude
+    bool sCase_ = false, sWord_ = false, sRegex_ = false, sFilters_ = false;
+    std::vector<darksister::projsearch::FileResult> sRes_;
+    std::vector<SRow> sRows_;
+    std::vector<SHit> sHits_;
+    bool sRowsDirty_ = true, sBusy_ = false, sSearched_ = false, sPending_ = false, sTrunc_ = false;
+    int sTotal_ = 0;
+    std::string sError_;
+    float sScroll_ = 0, sMax_ = 0, sResultsTop_ = 0;
+    std::shared_ptr<std::atomic<int>> sGen_ = std::make_shared<std::atomic<int>>(0);
+    Clock::time_point sRunAt_{}, sReplaceArmAt_{};
+    darksister::projsearch::Options searchOptions() const;
+    void openSearch(bool replace);
+    void scheduleSearch() { sPending_ = true; sRunAt_ = Clock::now() + std::chrono::milliseconds(220); dirty_ = true; }
+    void startSearch();
+    void rebuildSearchRows();
+    void recountSearch();
+    void searchOpenMatch(int fi, int mi);
+    void searchReplace(int fi, int mi);
+    void searchDismiss(int fi, int mi);
+    bool searchKey(const darksister::KeyEvent& k);
+    void searchClick();
+    void drawSearchView();
+
+    // ---- git (the sidebar's Git view): changes, history, branches; the editor gutter shows changed lines
+    struct GitDoc {
+        bool headAsked = false, headKnown = false;
+        std::optional<std::string> head;
+        std::uint64_t hunksVersion = ~0ull;
+        std::vector<darksister::git::Hunk> hunks;
+        std::vector<std::uint8_t> kinds;                  // per line: 0 none, 1 added, 2 modified
+        std::vector<int> deletedAt;
+    };
+    std::unordered_map<const darksister::TextDocument*, GitDoc> gitDocs_;
+    std::optional<std::filesystem::path> gitRoot_;
+    std::string gitBranch_, gitHead_, gitUpstream_;
+    int gitAhead_ = 0, gitBehind_ = 0;
+    std::vector<darksister::git::Entry> gitEntries_;
+    std::unordered_map<std::string, darksister::git::Entry> gitFiles_;   // absolute path -> status
+    std::unordered_set<std::string> gitDirs_;
+    bool gitStatusBusy_ = false, gitDetecting_ = false;
+    Clock::time_point gitNextPoll_{};
+    struct GitHit { Rect r; int kind = 0, sec = 0, idx = 0; };
+    std::vector<GitHit> gitHits_;
+    darksister::LineEdit gitMsg_;
+    bool gitMsgFocus_ = false;
+    float gitScroll_ = 0, gitMax_ = 0;
+    std::string gitDiscardArm_;
+    Clock::time_point gitDiscardAt_{};
+    int gitSub_ = 0;                                      // 0 changes, 1 history, 2 branches
+    std::vector<darksister::git::LogEntry> gitLog_;
+    std::vector<darksister::git::Branch> gitBranches_;
+    bool gitLogLoaded_ = false, gitLogBusy_ = false, gitBranchesLoaded_ = false, gitBranchesBusy_ = false;
+    struct GraphRow { int lane = 0; bool hasTop = false; std::vector<int> through, converge, parentLanes; };
+    std::vector<GraphRow> gitGraph_;
+    int gitGraphWidth_ = 1;
+    std::string gitExpanded_;
+    struct GitDetail { std::vector<std::string> card; std::vector<darksister::git::FileChange> files; bool ready = false; };
+    std::unordered_map<std::string, GitDetail> gitDetails_;
+    void gitInvalidateLists() { gitLogLoaded_ = false; gitBranchesLoaded_ = false; gitDetails_.clear(); }
+    static Color gitLetterColor(char ch) {
+        return (ch == 'U' || ch == 'A') ? Color::rgb(0x73c990) : (ch == 'D' || ch == '!') ? Color::rgb(0xe06c75) : ch == 'R' ? Color::rgb(0x61afef) : Color::rgb(0xe5c07b);
+    }
+    static Color laneColor(int lane) {
+        static constexpr std::array<std::uint32_t, 7> pal = {0xe5484d, 0x5b9bff, 0x73c990, 0xe5c07b, 0xc586c0, 0x4ec9b0, 0xf0a04b};
+        return Color::rgb(pal[static_cast<std::size_t>(lane) % pal.size()]);
+    }
+    void gitDetect();
+    void gitReset();
+    std::string gitRel(const std::string& absPath) const;
+    void gitRefresh();
+    void gitUpdateDoc(darksister::TextDocument& d);
+    void gitTick(Clock::time_point now);
+    void gitAction(std::function<darksister::git::Result(const std::filesystem::path&)> fn, std::string okMsg = {});
+    void gitCommit();
+    bool gitMsgKey(const darksister::KeyEvent& k);
+    void gitOpenEntry(const darksister::git::Entry& e);
+    void gitClick();
+    void gitEnsureLoaded();
+    void gitToggleCommit(const std::string& hash);
+    void buildGraph();
+    void gLine(float x0, float y0, float x1, float y1, Color c, float w);
+    void drawGitView();
+    void drawGitChanges(const Rect& body);
+    void drawGitHeader(const Rect& body, float headH);
+    void drawGitHistory(const Rect& body);
+    void drawGitBranches(const Rect& body);
     float outlineScroll_ = 0, symScroll_ = 0;
     int symGroup_ = 0;
     std::vector<analysis::OutlineItem> outline_;

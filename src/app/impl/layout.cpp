@@ -56,8 +56,9 @@ void App::layout() {
 
     const float headH = std::round(uh + 14 * s);
     L_.sideHead = {L_.side.x, L_.side.y, L_.side.w, headH};
-    L_.sideTabs = {L_.side.x, L_.side.y + headH, L_.side.w, headH};
-    L_.sideList = {L_.side.x, L_.side.y + 2 * headH, L_.side.w, std::max(0.0f, L_.side.h - 2 * headH)};
+    const float tabsH = sideView_ == 0 ? headH : 0;   // the Files / Outline / Symbols row belongs to the Files view
+    L_.sideTabs = {L_.side.x, L_.side.y + headH, L_.side.w, tabsH};
+    L_.sideList = {L_.side.x, L_.side.y + headH + tabsH, L_.side.w, std::max(0.0f, L_.side.h - headH - tabsH)};
     L_.pdfHead = {L_.pdf.x, L_.pdf.y, L_.pdf.w, headH};
     L_.pdfBody = {L_.pdf.x, L_.pdf.y + headH, L_.pdf.w, std::max(0.0f, L_.pdf.h - headH)};
     L_.panelHead = {L_.panel.x, L_.panel.y, L_.panel.w, headH};

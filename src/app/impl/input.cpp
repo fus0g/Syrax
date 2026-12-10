@@ -53,7 +53,7 @@ bool App::shortcut(const KeyEvent& k) {
         case 'j': command("toggle-panel"); return true;
         case 'g': command("goto"); return true;
         case 'f': command(k.shift ? "find-in-files" : "find"); return true;
-        case 'h': command("replace"); return true;
+        case 'h': command(k.shift ? "replace-in-files" : "replace"); return true;
         case 'w': command(k.shift ? "close-all" : "close-tab"); return true;
         case 'q': command("quit"); return true;
         case ' ': updateCompletion(true); return true;
@@ -76,6 +76,8 @@ void App::onKey(const KeyEvent& k) {
     }
     if (dialog_ != DialogKind::None) { dialogKey(k); return; }
     if (promptKind_ != PromptKind::None && promptKey(k)) return;
+    if (sidebar_ && sideView_ == 1 && sFocus_ >= 0 && searchKey(k)) return;
+    if (sidebar_ && sideView_ == 2 && gitMsgFocus_ && gitMsgKey(k)) return;
     if (shortcut(k)) return;
     if (compOpen_ && completionKey(k)) return;
     editorKey(k);
@@ -316,8 +318,11 @@ void App::onButton(Button b, bool pressed) {
         if (i >= 0) { if (bar_.onClose(i, mx_, my_)) requestClose(i); else { cur_ = i; closeCompletion(); caret_.doc = nullptr; } }
         return;
     }
+    // the Search and Git views
+    if (L_.side.contains(mx_, my_) && sideView_ == 1) { searchClick(); return; }
+    if (L_.side.contains(mx_, my_) && sideView_ == 2) { gitClick(); return; }
     // project tree
-    if (L_.sideList.contains(mx_, my_) && tree_.isOpen() && sideTab_ == 0) {
+    if (L_.sideList.contains(mx_, my_) && tree_.isOpen() && sideTab_ == 0 && sideView_ == 0) {
         const auto& rows = tree_.rows();
         const int i = ui::TreeView{.rowH = treeRowH()}.rowAt(L_.sideList, treeScroll_, mx_, my_, static_cast<int>(rows.size()));
         if (i >= 0) {
@@ -350,7 +355,6 @@ void App::onButton(Button b, bool pressed) {
 }
 
 void App::click(int id, bool) {
-    if (id >= BSearchRow0 && id < BProblemRow0) { openSearchHit(static_cast<std::size_t>(id - BSearchRow0)); return; }
     if (id >= BSymbol0 && id < BImgRow0) {
         const auto& groups = analysis::symbolGroups();
         const auto& syms = groups[static_cast<std::size_t>(std::clamp(symGroup_, 0, static_cast<int>(groups.size()) - 1))].symbols;
@@ -389,13 +393,15 @@ void App::click(int id, bool) {
     }
     switch (id) {
         case BLogo: mbarToggle(); break;
-        case BActFiles: case BActOutline: case BActSymbols: {
-            const int t = id - BActFiles;
-            if (sidebar_ && sideTab_ == t) sidebar_ = false; else { sidebar_ = true; sideTab_ = t; }
+        case BActFiles: case BActSearch: case BActGit: {
+            const int v = id - BActFiles;
+            if (sidebar_ && sideView_ == v) { sidebar_ = false; sFocus_ = -1; gitMsgFocus_ = false; }
+            else if (v == 1) openSearch(false);
+            else { sidebar_ = true; sideView_ = v; sFocus_ = -1; gitMsgFocus_ = false; if (v == 2) { gitNextPoll_ = {}; if (!gitRoot_) gitDetect(); } }
             break;
         }
-        case BActBuild: case BActProblems: case BActSearch: {
-            const int t = id == BActBuild ? 1 : id == BActProblems ? 0 : 2;
+        case BActBuild: case BActProblems: {
+            const int t = id == BActBuild ? 1 : 0;
             if (panelShown_ && panelTab_ == t) panelShown_ = false; else { panelShown_ = true; panelTab_ = t; }
             break;
         }
@@ -421,7 +427,6 @@ void App::click(int id, bool) {
         case BPdfHide: pdfShown_ = false; break;
         case BTabProblems: panelTab_ = 0; break;
         case BTabLog: panelTab_ = 1; break;
-        case BTabSearch: panelTab_ = 2; break;
         case BPdfFind: command("pdf-find"); break;
         case BPanelHide: panelShown_ = false; break;
         case BSideNewFile: command("new-file"); break;
@@ -452,6 +457,8 @@ void App::onScroll(float dxPx, float dyPx, int stepsX, int stepsY) {
         if (dialog_ == DialogKind::Templates) { /* the list is short */ }
         return;
     }
+    if (L_.sideList.contains(mx_, my_) && sideView_ == 1) { sScroll_ = std::max(0.0f, sScroll_ + dy); return; }
+    if (L_.sideList.contains(mx_, my_) && sideView_ == 2) { gitScroll_ = std::max(0.0f, gitScroll_ + dy); return; }
     if (L_.sideList.contains(mx_, my_)) { float& sc = sideTab_ == 0 ? treeScroll_ : sideTab_ == 1 ? outlineScroll_ : symScroll_; sc = std::max(0.0f, sc + dy); return; }
     if (L_.pdfBody.contains(mx_, my_) && pages_.isOpen()) {
         if (win_.ctrlDown()) view_.zoomBy(dy < 0 ? 1.1f : 1 / 1.1f, mx_, my_);
@@ -459,8 +466,7 @@ void App::onScroll(float dxPx, float dyPx, int stepsX, int stepsY) {
         return;
     }
     if (L_.panelBody.contains(mx_, my_)) {
-        if (panelTab_ == 2) searchScroll_ = std::max(0.0f, searchScroll_ + dy);
-        else if (panelTab_ == 0) panelScroll_ = std::max(0.0f, panelScroll_ + dy);
+        if (panelTab_ == 0) panelScroll_ = std::max(0.0f, panelScroll_ + dy);
         else { logView_.follow = false; logView_.scroll = std::max(0.0f, logView_.scroll + dy); }
         return;
     }

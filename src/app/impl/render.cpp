@@ -357,8 +357,8 @@ void App::drawActivityBar() {
     struct Item { int id; char32_t glyph; bool active; };
     const bool sideOn = sidebar_;
     const std::array<std::vector<Item>, 2> groups = {{
-        {{BActFiles, 0xF13D2, sideOn && sideTab_ == 0}, {BActOutline, 0xF0279, sideOn && sideTab_ == 1}, {BActSymbols, 0xF0627, sideOn && sideTab_ == 2}},
-        {{BActBuild, 0xF1728, panelShown_ && panelTab_ == 1}, {BActProblems, 0xF002A, panelShown_ && panelTab_ == 0}, {BActSearch, 0xF0349, panelShown_ && panelTab_ == 2}, {BActPdf, 0xF0226, pdfShown_}},
+        {{BActFiles, 0xF13D2, sideOn && sideView_ == 0}, {BActSearch, 0xF0349, sideOn && sideView_ == 1}, {BActGit, 0xF062C, sideOn && sideView_ == 2}},
+        {{BActBuild, 0xF1728, panelShown_ && panelTab_ == 1}, {BActProblems, 0xF002A, panelShown_ && panelTab_ == 0}, {BActPdf, 0xF0226, pdfShown_}},
     }};
     float y = a.y + std::round(6 * s);
     const float w = cell + 2 * pad, x = a.x + (a.w - w) / 2;
@@ -388,6 +388,17 @@ void App::drawSidebar() {
     fill(r, theme::sideBg);
     const Rect head = L_.sideHead;
     fill(head, theme::sideBg);
+    if (sideView_ == 1 || sideView_ == 2) {   // Search / Git: the header names the view; no pill row
+        fill(head, theme::sideBg);
+        p.label(head.x + std::round(14 * s), head.y, head.h, sideView_ == 1 ? "SEARCH" : "SOURCE CONTROL", theme::dim, head.right() - std::round(40 * s));
+        if (sideView_ == 2 && !gitBranch_.empty()) {
+            float cx = head.right() - std::round(12 * s) - uiW(gitBranch_) - std::round(24 * s);
+            ui::tintChip(p, cx, head.y, head.h, gitBranch_, Color::rgb(0x73c990));
+        }
+        fill(head.x, head.bottom() - 1, head.w, 1, Color::rgb(0xffffff, 12));
+        if (sideView_ == 1) drawSearchView(); else drawGitView();
+        return;
+    }
     const std::string title = tree_.isOpen() ? tree_.rootName() : "PROJECT";
     float x = head.x + std::round(14 * s);
     x = p.label(x, head.y, head.h, title, theme::text, head.right() - std::round(110 * s));
@@ -448,7 +459,14 @@ void App::drawSidebar() {
                 const int fs2 = static_cast<int>(std::round(uiH() * 0.95f));
                 if (row.node->dir) icon(xIcon, y + (tv.rowH - static_cast<float>(fs2)) / 2, fs2, row.node->expanded ? mdi::FolderOpen : mdi::Folder, Color::rgb(0xc9a56a));
                 else drawFileIcon(xIcon, y + (tv.rowH - static_cast<float>(fs2)) / 2, name, 1);
-                const Color c = info.active || info.selected ? theme::text : theme::text.mix(theme::dim, 0.35f);
+                Color c = info.active || info.selected ? theme::text : theme::text.mix(theme::dim, 0.35f);
+                if (gitRoot_) {   // as in Daemon: names take the colour of their git status, folders with changes are tinted
+                    const std::string abs = row.node->path.string();
+                    if (const auto g = gitFiles_.find(abs); g != gitFiles_.end()) {
+                        const git::Entry& ge = g->second;
+                        c = gitLetterColor(ge.x == '?' ? 'U' : ge.conflicted() ? '!' : (ge.y != ' ' ? ge.y : ge.x)).mix(theme::text, 0.45f);
+                    } else if (row.node->dir && gitDirs_.contains(abs)) c = Color::rgb(0xe5c07b).mix(theme::text, 0.55f);
+                }
                 p.label(xIcon + static_cast<float>(fs2) + std::round(7 * s), y, tv.rowH, name, c, r.right() - std::round(8 * s));
             });
 }
@@ -695,7 +713,15 @@ void App::drawEditor(TextDocument& d) {
             for (float x = x0; x < x1; x += step, ++k) fill(x, y + ((k & 1) ? std::round(1.5f * s) : 0.0f), std::min(step, x1 - x), th, diagColor(dg->severity));
         }
     };
+    const GitDoc* gd = nullptr;
+    if (auto it = gitDocs_.find(&d); it != gitDocs_.end() && it->second.headKnown) gd = &it->second;
     view.gutterLine = [&](int ln, float y) {
+        if (gd) {   // changed lines against HEAD: a green bar for added, amber for modified, a red tick where lines were removed
+            const float bx = L_.textX - std::round(7 * s), bw = std::max(2.0f, std::round(2.5f * s));
+            if (ln >= 0 && ln < static_cast<int>(gd->kinds.size()) && gd->kinds[static_cast<std::size_t>(ln)])
+                fill(bx, y, bw, line, gd->kinds[static_cast<std::size_t>(ln)] == 1 ? Color::rgb(0x73c990) : Color::rgb(0xe5c07b));
+            if (std::ranges::find(gd->deletedAt, ln) != gd->deletedAt.end()) fill(bx - std::round(1 * s), y - std::round(1 * s), bw + std::round(3 * s), std::max(2.0f, std::round(2 * s)), Color::rgb(0xe06c75));
+        }
         for (const auto* dg : mine)
             if (dg->line - 1 == ln) { fill(e.x + std::round(3 * s), y + std::round(3 * s), std::max(2.0f, std::round(3 * s)), line - std::round(6 * s), diagColor(dg->severity), 1.5f * s); break; }
     };
@@ -771,11 +797,10 @@ void App::drawPanel() {
     fill(L_.panelHead, theme::panelHead);
     const int errs = static_cast<int>(std::ranges::count_if(diags_, [](const auto& d) { return d.severity == tex::Severity::Error; }));
     const int warns = static_cast<int>(diags_.size()) - errs;
-    std::vector<std::string> labels = {"Problems", "Log", "Search"};
+    std::vector<std::string> labels = {"Problems", "Log"};
     if (!diags_.empty()) labels[0] = std::format("Problems {}", diags_.size());
-    if (!search_.hits.empty()) labels[2] = std::format("Search {}", search_.hits.size());
     const auto rects = ui::pillTabs(p, L_.panelHead.x + std::round(10 * s), L_.panelHead.y, L_.panelHead.h, labels, panelTab_, 22, mx_, my_, theme::text, theme::dim);
-    for (std::size_t i = 0; i < rects.size(); ++i) hits_.add(rects[i], i == 0 ? BTabProblems : i == 1 ? BTabLog : BTabSearch);
+    for (std::size_t i = 0; i < rects.size(); ++i) hits_.add(rects[i], i == 0 ? BTabProblems : BTabLog);
     const float bs = std::round(L_.panelHead.h - 10 * s);
     const Rect closeB{L_.panelHead.right() - std::round(8 * s) - bs, L_.panelHead.y + (L_.panelHead.h - bs) / 2, bs, bs};
     hits_.add(closeB, BPanelHide);
@@ -817,27 +842,6 @@ void App::drawPanel() {
             p.label(tx, ty + uiH() + std::round(2 * s), uiH(), sub, theme::dim, row.right() - std::round(10 * s));
         }
         if (maxS > 0) p.scrollbar(ui::scrollThumb(body.right() - 9 * s, 5 * s, body.y, body.h, static_cast<float>(diags_.size()) * rowH, panelScroll_, maxS, 24 * s));
-    } else if (panelTab_ == 2) {
-        if (search_.hits.empty()) { p.labelCenter(body.x + body.w / 2, body.y, std::min(body.h, 80 * s), searchNeedle_.empty() ? "Search the project with Ctrl+Shift+F" : "No results", theme::dim); return; }
-        const float rowH = std::round(uiH() + 10 * s);
-        const float maxS = std::max(0.0f, static_cast<float>(search_.hits.size()) * rowH - body.h);
-        searchScroll_ = std::clamp(searchScroll_, 0.0f, maxS);
-        std::string lastPath;
-        for (std::size_t i = 0; i < search_.hits.size(); ++i) {
-            const float y = body.y + static_cast<float>(i) * rowH - searchScroll_;
-            if (y + rowH < body.y || y > body.bottom()) continue;
-            const auto& h = search_.hits[i];
-            const Rect row{body.x + std::round(6 * s), y, body.w - std::round(12 * s), rowH};
-            const bool vis = y >= body.y && y + rowH <= body.bottom();
-            const int id = BSearchRow0 + static_cast<int>(i);
-            if (vis) hits_.add(row, id);
-            if (vis && hits_.hot(id)) fill(row, theme::sideHover, 6 * s);
-            const std::string loc = std::format("{}:{}", h.path, h.line + 1);
-            const float w = std::min(uiW(loc), row.w * 0.4f);
-            p.label(row.x + std::round(8 * s), y, rowH, loc, theme::accent.mix(theme::text, 0.3f), row.x + std::round(8 * s) + w);
-            p.label(row.x + std::round(8 * s) + w + std::round(14 * s), y, rowH, h.text, theme::text.mix(theme::dim, 0.2f), row.right() - 8 * s);
-        }
-        if (maxS > 0) p.scrollbar(ui::scrollThumb(body.right() - 9 * s, 5 * s, body.y, body.h, static_cast<float>(search_.hits.size()) * rowH, searchScroll_, maxS, 24 * s));
     } else {
         const std::string& src = compiling_ ? compiler_.liveLog() : lastLog_;
         if (logLinesFrom_ != src.size()) {
@@ -906,6 +910,7 @@ void App::drawStatus() {
         }
     }
     if (autoCompile_) row.text("Auto", theme::accent);
+    if (!gitBranch_.empty()) row.text(gitBranch_ + (gitAhead_ ? std::format(" \xE2\x86\x91{}", gitAhead_) : std::string()) + (gitBehind_ ? std::format(" \xE2\x86\x93{}", gitBehind_) : std::string()), theme::dim);
     const float maxX = row.x - std::round(12 * s);
     if (!message_.empty()) label(leftEnd, r, message_, messageError_ ? theme::warning : theme::text, maxX);
     else if (t && !t->path.empty()) label(leftEnd, r, t->path, theme::dim, maxX);

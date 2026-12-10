@@ -146,7 +146,7 @@ int App::run(const Options& opt) {
     setup(opt);
 
     auto last = Clock::now();
-    while (running_ && win_.pump(dirty_ ? 0 : (compiling_ || pages_.busy() || fileDialog_.active() ? 30 : 250))) {
+    while (running_ && win_.pump(dirty_ ? 0 : (compiling_ || pages_.busy() || fileDialog_.active() || !jobs_.empty() || sPending_ ? 30 : 250))) {
         const auto now = Clock::now();
         const float dt = std::chrono::duration<float>(now - last).count();
         last = now;
@@ -179,6 +179,8 @@ bool App::update(Clock::time_point now, float dt) {
         if (pages_.poll(pics_)) dirty_ = true;
         if (pages_.busy()) animating = true;
     }
+    gitTick(now);
+    if (!jobs_.empty() || sPending_) animating = true;
     if (fileDialog_.active()) {
         std::string path;
         if (fileDialog_.poll(path)) {
@@ -470,9 +472,14 @@ void App::command(std::string_view c) {
             setMessage("Spell checking language: " + spellLang_);
         }
     }
-    else if (c == "find-in-files") openPrompt(PromptKind::FindInFiles);
+    else if (c == "find-in-files") openSearch(false);
+    else if (c == "replace-in-files") openSearch(true);
+    else if (c == "side-files") { sidebar_ = true; sideView_ = 0; }
+    else if (c == "side-search") openSearch(false);
+    else if (c == "side-git") { sidebar_ = true; sideView_ = 2; gitNextPoll_ = {}; if (!gitRoot_) gitDetect(); }
+    else if (c == "git-history") { sidebar_ = true; sideView_ = 2; gitSub_ = 1; if (!gitRoot_) gitDetect(); }
+    else if (c == "git-branches") { sidebar_ = true; sideView_ = 2; gitSub_ = 2; if (!gitRoot_) gitDetect(); }
     else if (c == "pdf-find") { if (!pages_.isOpen()) setMessage("Compile first to search the PDF", true); else { pdfShown_ = true; openPrompt(PromptKind::PdfFind); } }
-    else if (c == "search-panel") { panelShown_ = true; panelTab_ = 2; }
     else if (c == "bold") format("\\textbf{", "}");
     else if (c == "italic") format("\\textit{", "}");
     else if (c == "underline") format("\\underline{", "}");
@@ -489,8 +496,8 @@ void App::command(std::string_view c) {
     else if (c == "export-zip") exportZip();
     else if (c == "clean-aux") cleanAux();
     else if (c == "side-files") { sidebar_ = true; sideTab_ = 0; }
-    else if (c == "side-outline") { sidebar_ = true; sideTab_ = 1; }
-    else if (c == "side-symbols") { sidebar_ = true; sideTab_ = 2; }
+    else if (c == "side-outline") { sidebar_ = true; sideView_ = 0; sideTab_ = 1; }
+    else if (c == "side-symbols") { sidebar_ = true; sideView_ = 0; sideTab_ = 2; }
     else if (c == "font-bigger" || c == "font-smaller" || c == "font-reset") {
         codePx_ = c == "font-reset" ? 14.0f : std::clamp(codePx_ + (c == "font-bigger" ? 1.0f : -1.0f), 9.0f, 32.0f);
         font_.setSizes(codePx_ * scale_, 13.0f * scale_);
@@ -511,6 +518,7 @@ void App::screenshot(const Options& opt) {
     auto settle = [&] {   // let background work finish: the compiler, the page renderer
         for (int i = 0; i < 4000; ++i) {
             update(Clock::now(), 0.016f);
+            if (!jobs_.empty() || sPending_) { std::this_thread::sleep_for(std::chrono::milliseconds(15)); continue; }
             if (compiling_ || pages_.busy()) { std::this_thread::sleep_for(std::chrono::milliseconds(15)); if (pages_.busy() || compiling_) { if (pages_.isOpen() && !compiling_) { draw(); pics_.endFrame(); } continue; } }
             break;
         }
@@ -536,6 +544,9 @@ void App::screenshot(const Options& opt) {
         update(Clock::now(), 0.016f);
         layout();
     }
+    settle();
+    layout();
+    draw(); pics_.endFrame();   // drawing starts the loads of the history and branch lists
     settle();
     layout();
     caret_.doc = nullptr;
@@ -659,31 +670,6 @@ void App::cleanAux() {
 // ------------------------------------------------------------------------------------------------ find in files, find in the PDF
 
 namespace syrax {
-
-void App::runSearch() {
-    if (prompt_.empty() || prompt_[0].text.empty()) return;
-    searchNeedle_ = prompt_[0].text;
-    fs::path base = root_;
-    if (base.empty()) if (Tab* t = cur(); t && !t->path.empty()) base = fs::path(t->path).parent_path();
-    if (base.empty()) { promptError_ = "Open a project folder first"; return; }
-    SearchOptions o;
-    o.matchCase = matchCase_;
-    search_ = searchFiles(base, searchNeedle_, o);
-    searchScroll_ = 0;
-    if (!search_.error.empty()) { promptError_ = "Invalid pattern"; return; }
-    closePrompt();
-    panelShown_ = true;
-    panelTab_ = 2;
-    setMessage(search_.hits.empty() ? "No results for \"" + searchNeedle_ + "\"" : std::format("{} match{} in {} file{}{}", search_.hits.size(), search_.hits.size() == 1 ? "" : "es", search_.files, search_.files == 1 ? "" : "s", search_.truncated ? " (stopped early)" : ""), search_.hits.empty());
-}
-
-void App::openSearchHit(std::size_t i) {
-    if (i >= search_.hits.size()) return;
-    const auto& h = search_.hits[i];
-    const fs::path base = root_.empty() ? (cur() ? fs::path(cur()->path).parent_path() : fs::path()) : fs::path(root_);
-    if (!openPath((base / h.path).lexically_normal().string(), h.line)) return;
-    if (TextDocument* d = doc()) { d->select({h.line, h.col}, {h.line, h.col + h.len}); ensureCursorVisible(*d); caret_.doc = nullptr; }
-}
 
 void App::pdfFindUpdate() {
     pdfFindHits_.clear();

@@ -185,6 +185,7 @@ void App::openProject(const std::string& dir) {
     mainFile_ = findMainFile();
     treeScroll_ = 0;
     sidebar_ = true;
+    gitReset();
     refreshBib();
     // a document compiled earlier: show its PDF straight away
     if (!mainFile_.empty()) {
