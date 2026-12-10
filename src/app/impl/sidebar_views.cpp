@@ -337,6 +337,7 @@ void App::drawSearchView() {
     if (static_cast<float>(sRows_.size()) * rh > viewH) {
         const float contentH = static_cast<float>(sRows_.size()) * rh;
         p.scrollbar(ui::scrollThumb(sd.right() - 9 * s, 5 * s, sResultsTop_, viewH, contentH + viewH * 0.5f, sy, sMax_, 24 * s));
+        regBar(sd.right() - 9 * s, 5 * s, sResultsTop_, viewH, contentH + viewH * 0.5f, sMax_, &sScroll_, 24 * s);
     }
 
     // inputs and summary (opaque, so results scrolling underneath disappear)

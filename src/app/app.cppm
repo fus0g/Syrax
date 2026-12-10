@@ -308,7 +308,7 @@ private:
     float treeScroll_ = 0;
     int treeHover_ = -1;
     float mx_ = 0, my_ = 0;
-    enum class Drag { None, OutlineSplit, Select, Minimap, Scrollbar, GapSide, GapPdf, GapPanel, PdfPan, PdfScrollbar, Panel, TreeBar } drag_ = Drag::None;
+    enum class Drag { None, Bar, OutlineSplit, Select, Minimap, Scrollbar, GapSide, GapPdf, GapPanel, PdfPan, PdfScrollbar, Panel, TreeBar } drag_ = Drag::None;
     float dragOffX_ = 0, dragOffY_ = 0;
     float panelScroll_ = 0;
     int problemHover_ = -1;
@@ -357,6 +357,14 @@ private:
 
     // sidebar sections, analysis
     int refTab_ = 0;                                      // the Reference view: 0 LaTeX help, 1 symbols
+    // Scrollbars of the lists, registered while drawing so that they can be grabbed (thumb: drag; track: jump).
+    struct ScrollReg { float x, w, y, h, extent, max, minH; float* scroll; };
+    std::vector<ScrollReg> bars_;
+    int barIdx_ = -1;
+    float barGrab_ = 0;
+    void regBar(float x, float w, float y, float h, float extent, float max, float* scroll, float minH) { if (max > 0) bars_.push_back({x, w, y, h, extent, max, minH, scroll}); }
+    bool pressBar();
+    void dragBar(float y);
     bool outlineOpen_ = true;                             // the outline under the file tree
     float outlinePct_ = 40;                               // its share of the sidebar height
     darksister::LineEdit helpQuery_;

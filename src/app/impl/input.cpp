@@ -220,6 +220,7 @@ void App::onMove(float x, float y) {
             pdfW_ = std::clamp((x - L_.margin * 1.5f - dragOffX_) / S(), 240.0f, 1600.0f);
             break;
         }
+        case Drag::Bar: dragBar(y); break;
         case Drag::OutlineSplit: outlinePct_ = std::clamp((L_.side.bottom() - y - dragOffY_) / std::max(1.0f, L_.side.h) * 100, 15.0f, 70.0f); break;
         case Drag::GapPanel: panelH_ = std::clamp((static_cast<float>(physical(hLog_, scale_)) - (L_.status.h) - y - dragOffY_) / S(), 90.0f, 800.0f); break;
         case Drag::PdfPan: {
@@ -274,7 +275,8 @@ void App::onButton(Button b, bool pressed) {
         if (mbarIndex(hit) >= 0) return;   // clicking the button that opened it closes it
     }
     if (dialog_ != DialogKind::None) {
-        const auto pr = hits_.press(mx_, my_);
+        if (b == Button::Left && pressBar()) return;
+    const auto pr = hits_.press(mx_, my_);
         if (b == Button::Left) dialogClick(pr.id, pr.doubleClick);
         return;
     }
@@ -482,6 +484,33 @@ void App::onScroll(float dxPx, float dyPx, int stepsX, int stepsY) {
         d->targetY = std::clamp(d->targetY + dy, 0.0f, maxScroll(*d));
         if (win_.shiftDown()) d->scrollX = std::max(0.0f, d->scrollX + dy); else d->scrollX = std::max(0.0f, d->scrollX + dx);
     }
+}
+
+
+// ---- scrollbars of the lists
+bool App::pressBar() {
+    const float s = S();
+    for (std::size_t i = bars_.size(); i-- > 0;) {
+        const auto& b = bars_[i];
+        if (mx_ < b.x - 6 * s || mx_ > b.x + b.w + 6 * s || my_ < b.y || my_ > b.y + b.h) continue;
+        const Rect th = ui::scrollThumb(b.x, b.w, b.y, b.h, b.extent, *b.scroll, b.max, b.minH);
+        barIdx_ = static_cast<int>(i);
+        barGrab_ = my_ >= th.y && my_ <= th.bottom() ? my_ - th.y : th.h / 2;   // on the thumb: keep the grip; on the track: centre it
+        drag_ = Drag::Bar;
+        dragBar(my_);
+        return true;
+    }
+    return false;
+}
+
+void App::dragBar(float y) {
+    if (barIdx_ < 0 || barIdx_ >= static_cast<int>(bars_.size())) return;
+    const auto& b = bars_[static_cast<std::size_t>(barIdx_)];
+    const Rect th = ui::scrollThumb(b.x, b.w, b.y, b.h, b.extent, 0, b.max, b.minH);
+    const float range = std::max(1.0f, b.h - th.h);
+    *b.scroll = std::clamp((y - barGrab_ - b.y) / range, 0.0f, 1.0f) * b.max;
+    if (b.scroll == &view_.scroll) view_.clamp();
+    dirty_ = true;
 }
 
 }  // namespace syrax

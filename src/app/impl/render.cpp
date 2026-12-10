@@ -99,6 +99,7 @@ void App::draw() {
     mbarLayout();
     dl_.clear();
     hits_.clear();
+    bars_.clear();
     pics_.beginFrame();
     const float W = static_cast<float>(physical(wLog_, scale_)), H = static_cast<float>(physical(hLog_, scale_));
     const float m = L_.margin;
@@ -446,6 +447,10 @@ void App::drawSidebar() {
     Tab* t = cur();
     const std::string curPath = t ? t->path : std::string();
     const std::string sel = tree_.selected();
+    {
+        const float contentH = static_cast<float>(rows.size()) * tv.rowH, listH = L_.sideList.h;
+        if (contentH > listH) regBar(r.right() - 9 * s, 5 * s, L_.sideList.y, listH, contentH + listH * 0.5f, std::max(1.0f, contentH - listH * 0.5f), &treeScroll_, 24 * s);
+    }
     tv.draw(p, r, L_.sideList, treeScroll_, static_cast<int>(rows.size()),
             [&](int i) {
                 const auto& row = rows[static_cast<std::size_t>(i)];
@@ -516,6 +521,7 @@ void App::drawOutline() {
         p.label(x + static_cast<float>(isz) + std::round(6 * s), y, rowH, it.title, static_cast<int>(i) == active ? theme::text : (figure ? theme::dim : theme::text.mix(theme::dim, 0.3f)), row.right() - 6 * s);
     }
     if (maxS > 0) p.scrollbar(ui::scrollThumb(r.right() - 8 * s, 5 * s, r.y, r.h, static_cast<float>(outline_.size()) * rowH, outlineScroll_, maxS, 24 * s));
+    regBar(r.right() - 8 * s, 5 * s, r.y, r.h, static_cast<float>(outline_.size()) * rowH, maxS, &outlineScroll_, 24 * s);
 }
 
 // The LaTeX reference: a search field over the grouped entries; a click inserts the code at the cursor.
@@ -557,14 +563,17 @@ void App::drawHelp() {
                 if (vis) hits_.add(row, id);
                 const bool hot = vis && hits_.hot(id);
                 if (hot) { fill(row, theme::sideHover, 7 * s); std::string c = e.code; hint = e.code; }
+                if (vis) {
                 p.label(row.x + std::round(10 * s), y + std::round(5 * s), uiH(), e.title, hot ? theme::text : theme::text.mix(theme::dim, 0.2f), row.right() - 8 * s);
                 p.label(row.x + std::round(10 * s), y + std::round(7 * s) + uiH(), uiH(), e.description, theme::lineNum, row.right() - 8 * s);
                 if (!grouped) p.labelRight(row.right() - 8 * s, y + std::round(5 * s), uiH(), e.category, theme::lineNum);
+                }
             }
         }
         y += h;
     }
     if (helpMax_ > 0) p.scrollbar(ui::scrollThumb(r.right() - 9 * s, 5 * s, list.y, list.h, total, helpScroll_, helpMax_, 24 * s));
+    regBar(r.right() - 9 * s, 5 * s, list.y, list.h, total, helpMax_, &helpScroll_, 24 * s);
     // the search field and the code of the entry under the pointer cover what scrolls beneath them
     fill(r.x, r.y, r.w, top, theme::sideBg);
     const Rect field{r.x + 10 * s, r.y + std::round(6 * s), r.w - 20 * s, fh};
@@ -870,6 +879,7 @@ void App::drawPdfIsland() {
         all.push_back({h.page, h.x, h.y, h.w, h.h, pdfFindGroup_[i] == pdfFindCur_ ? theme::accent.alpha(150) : theme::accent.alpha(70)});
     }
     view_.draw(p, pages_, pics_, theme::pdfBg, all);
+    regBar(view_.area.right() - 9 * s, 5 * s, view_.area.y, view_.area.h, view_.contentHeight(), view_.maxScroll(), &view_.scroll, 24 * s);
 }
 
 // ------------------------------------------------------------------------------------------------ problems and log
@@ -927,6 +937,7 @@ void App::drawPanel() {
             p.label(tx, ty + uiH() + std::round(2 * s), uiH(), sub, theme::dim, row.right() - std::round(10 * s));
         }
         if (maxS > 0) p.scrollbar(ui::scrollThumb(body.right() - 9 * s, 5 * s, body.y, body.h, static_cast<float>(diags_.size()) * rowH, panelScroll_, maxS, 24 * s));
+        regBar(body.right() - 9 * s, 5 * s, body.y, body.h, static_cast<float>(diags_.size()) * rowH, maxS, &panelScroll_, 24 * s);
     } else {
         const std::string& src = compiling_ ? compiler_.liveLog() : lastLog_;
         if (logLinesFrom_ != src.size()) {
@@ -956,6 +967,7 @@ void App::drawPanel() {
                       -1, logSel_.active ? &logSel_ : nullptr, "No output yet", ls);
         const float maxS = ui::LogView::maxScroll(static_cast<int>(logLines_.size()), lh(), body.h);
         if (maxS > 0) p.scrollbar(ui::scrollThumb(body.right() - 9 * s, 5 * s, body.y, body.h, static_cast<float>(logLines_.size()) * lh(), logView_.scroll, maxS, 24 * s));
+        regBar(body.right() - 9 * s, 5 * s, body.y, body.h, static_cast<float>(logLines_.size()) * lh(), maxS, &logView_.scroll, 24 * s);
     }
 }
 
