@@ -30,7 +30,7 @@ enum MenuId : int {
     MNewFile = 1, MNewDoc, MTemplates, MOpenFolder, MOpenFile, MSave, MSaveAs, MSaveAll, MCloseTab, MCloseAll, MCloseProject, MQuit,
     MSidebar, MPdf, MProblems, MLog, MFind, MReplace, MGoto, MZoomIn, MZoomOut, MZoomReset, MSetMain, MShortcuts, MCompile, MSync,
     MUndo, MRedo, MFindMenu, MReplaceMenu, MGotoMenu, MComment, MProjects, MAutosave, MAutosaveEvery, MAbout, MBold, MItalic, MUnderline, MEmph, MMono, MMathInline, MMathDisplay, MItemize, MEnumerate, MTable, MFigure, MSymbols, MOutline,
-    MWordCount, MCheck, MZip, MClean, MSpell, MSpellLang, MFindFiles, MPdfFind, MCut, MCopy, MPaste, MSelectAll, MAddDict, MIgnore, MSuggest0 = 500,
+    MTools, MWordCount, MCheck, MZip, MClean, MSpell, MSpellLang, MFindFiles, MPdfFind, MCut, MCopy, MPaste, MSelectAll, MAddDict, MIgnore, MSuggest0 = 500,
     MTreeNewFile, MTreeNewFolder, MTreeRename, MTreeDelete, MTreeMain, MTreeRefresh, MTreeOpen,
 };
 
@@ -71,7 +71,7 @@ void App::openMenu(int which, const Rect& anchor) {
     } else if (which == BMenuTools) {
         menu_.items = {item("Check Document", MCheck, "", hasText), item("Word Count...", MWordCount, "", hasText), sep(),
                        item(spellOn_ ? "Spell Check: on" : "Spell Check: off", MSpell), item(autosave_ ? "Autosave: on" : "Autosave: off", MAutosave), item(std::format("Autosave Every: {}", autosaveSec_ >= 60 ? std::to_string(autosaveSec_ / 60) + " min" : std::to_string(autosaveSec_) + " s"), MAutosaveEvery), item("Spell Language: " + (spellLang_.empty() ? std::string("default") : spellLang_), MSpellLang), item("Find in Files...", MFindFiles, "Ctrl+Shift+F"), sep(),
-                       item("Export Project as ZIP", MZip, "", tree_.isOpen()), item("Remove Auxiliary Files", MClean, "", tree_.isOpen())};
+                       item("Export Project as ZIP", MZip, "", tree_.isOpen()), item("Remove Auxiliary Files", MClean, "", tree_.isOpen()), sep(), item("Check Tools...", MTools)};
     } else if (which == -2) {   // a tab
         menu_.items = {item("Close", MCloseTab, "Ctrl+W"), item("Close All", MCloseAll, "Ctrl+Shift+W"), sep(), item("Compile This File Instead", MSetMain, "Ctrl+Alt+M", t && !t->path.empty())};
     }
@@ -200,6 +200,7 @@ void App::menuCommand(int id) {
         case MSymbols: command("side-symbols"); break;
         case MOutline: command("side-outline"); break;
         case MWordCount: command("wordcount"); break;
+        case MTools: command("tools"); break;
         case MCheck: command("check"); break;
         case MZip: command("export-zip"); break;
         case MClean: command("clean-aux"); break;
@@ -565,6 +566,7 @@ void App::dialogClick(int id, bool dbl) {
             else if (id == BDlgOk) applyWizard();
             else if (id == BDlgCancel || id == -1) closeDialog();
             break;
+        case DialogKind::Tools: toolsClick(id); break;
         case DialogKind::Confirm:
             if (id == BDlgOk) runPending(true);
             else if (id == BDlgDiscard) runPending(false);
@@ -674,6 +676,7 @@ void App::drawDialog() {
         }
         return;
     }
+    if (dialog_ == DialogKind::Tools) { drawToolsDialog(area); return; }
     if (dialog_ == DialogKind::Projects) { drawProjects(ui::modalPanel(hits_, area, s, 840, 500)); return; }
     if (dialog_ == DialogKind::Table || dialog_ == DialogKind::Figure || dialog_ == DialogKind::WordCount) {
         const bool table = dialog_ == DialogKind::Table, figure = dialog_ == DialogKind::Figure;

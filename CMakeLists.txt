@@ -56,7 +56,8 @@ target_sources(Syrax PRIVATE
   src/app/impl/render.cpp
   src/app/impl/input.cpp
   src/app/impl/overlays.cpp
-  src/app/impl/sidebar_views.cpp)
+  src/app/impl/sidebar_views.cpp
+  src/app/impl/tools.cpp)
 target_link_libraries(Syrax PRIVATE darksister::darksister)
 target_compile_options(Syrax PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_compile_definitions(Syrax PRIVATE SYRAX_VERSION="${PROJECT_VERSION}" SYRAX_SOURCE_DIR="${CMAKE_SOURCE_DIR}")

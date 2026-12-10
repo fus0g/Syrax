@@ -29,6 +29,7 @@ import darksister.spell;
 import darksister.synctex;
 import darksister.textbuffer;
 import darksister.textdocument;
+import darksister.toolchain;
 import darksister.util;
 import darksister.vulkan;
 import darksister.wayland;
@@ -59,6 +60,7 @@ enum Btn : int {
     BOpenFolder, BOpenFile, BNewDoc, BTemplates, BReveal,
     BSideTabFiles, BSideTabOutline, BSideTabSymbols, BMenuInsert, BMenuTools, BMenuEdit, BMenuHelp,
     BAct0 = 59100, BActFiles = BAct0, BActSearch, BActGit, BActBuild, BActProblems, BActPdf,
+    BToolsDl0 = 59200, BToolsRecheck = 59230, BToolsCopy, BToolsMute,
     BToolCompile, BToolStop, BToolSync, BToolAuto, BToolMain,
     BDlgOk, BDlgCancel, BDlgDiscard, BDlgField, BDlgF0 = 900, BDlgChk0 = 950,   // wizard fields and check boxes: + i
     BDlgRow0 = 1000,   // template rows: BDlgRow0 + i
@@ -79,7 +81,7 @@ struct Tab {
 };
 
 enum class PromptKind { None, Find, Replace, GotoLine, NewFile, NewFolder, Rename, PdfFind };
-enum class DialogKind { None, Templates, Confirm, Message, Shortcuts, Table, Figure, WordCount, Projects };
+enum class DialogKind { None, Templates, Confirm, Message, Shortcuts, Table, Figure, WordCount, Projects, Tools };
 
 // What the confirm dialog will do once the user decides.
 struct PendingAction {
@@ -364,6 +366,19 @@ private:
         std::thread(std::move(task)).detach();
     }
     void pollJobs();
+
+    // ---- tools: what Syrax needs (the TeX engine, poppler, ...), checked at start-up, downloadable into the user's data folder
+    struct ToolDownload { std::string id; std::shared_ptr<darksister::toolchain::Progress> progress; };
+    std::vector<darksister::toolchain::Status> tools_;
+    darksister::toolchain::Distro distro_;
+    std::string toolsCmd_, toolDlError_;
+    bool toolsChecking_ = false, toolReminders_ = true;
+    std::optional<ToolDownload> toolDl_;
+    void toolsCheck(bool atStart);
+    void toolsDownload(const std::string& id);
+    void drawToolsDialog(const Rect& area);
+    void toolsClick(int id);
+    static void configureTools();
 
     // ---- helpers for the sidebar views
     float uiLabel(float x, float y, float h, std::string_view t, Color c, float maxX = std::numeric_limits<float>::infinity());

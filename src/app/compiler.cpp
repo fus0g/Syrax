@@ -45,7 +45,7 @@ bool Compiler::start(const std::string& texFile, const std::string& outDir) {
     log_.clear();
     error_.clear();
     const std::string engine = findEngine();
-    if (engine.empty()) { error_ = "The Tectonic TeX engine was not found next to Syrax or on PATH."; return false; }
+    if (engine.empty()) { error_ = "The Tectonic TeX engine was not found. Open Tools > Check Tools... to download it."; return false; }
     std::error_code ec;
     fs::create_directories(outDir_, ec);
     darksister::ProcessOptions o;

@@ -53,6 +53,7 @@ void App::loadSettings() {
         else if (k == "curTab") sessionCur_ = std::atoi(v.c_str());
         else if (k == "recent") { if (recentProjects_.size() < 20) recentProjects_.push_back(v); }
         else if (k == "recentFile") { if (recentFiles_.size() < 30) recentFiles_.push_back(v); }
+        else if (k == "toolReminders") toolReminders_ = v != "0";
         else if (k == "autosave") autosave_ = v != "0";
         else if (k == "autosaveSec") autosaveSec_ = std::clamp(std::atoi(v.c_str()), 3, 3600);
         else if (k == "spell") spellOn_ = v != "0";
@@ -69,7 +70,7 @@ void App::saveSettings() const {
     for (const auto& r : recentFiles_) recents += "recentFile=" + r + "\n";
     for (const auto& t : tabs_) if (!t->path.empty()) recents += "tab=" + t->path + "\n";
     recents += std::format("curTab={}\n", std::max(0, static_cast<int>(std::ranges::count_if(tabs_ | std::views::take(std::max(0, cur_)), [](const auto& t) { return !t->path.empty(); }))));
-    writeFile(p, recents + std::format("autosave={}\nautosaveSec={}\n", autosave_ ? 1 : 0, autosaveSec_) + std::format("auto={}\nsidebar={}\npdf={}\nsideW={:.0f}\npdfW={:.0f}\npanelH={:.0f}\nfolder={}\nspell={}\nspellLang={}\n", autoCompile_ ? 1 : 0, sidebar_ ? 1 : 0, pdfShown_ ? 1 : 0, sideW_,
+    writeFile(p, recents + std::format("toolReminders={}\n", toolReminders_ ? 1 : 0) + std::format("autosave={}\nautosaveSec={}\n", autosave_ ? 1 : 0, autosaveSec_) + std::format("auto={}\nsidebar={}\npdf={}\nsideW={:.0f}\npdfW={:.0f}\npanelH={:.0f}\nfolder={}\nspell={}\nspellLang={}\n", autoCompile_ ? 1 : 0, sidebar_ ? 1 : 0, pdfShown_ ? 1 : 0, sideW_,
                              pdfW_, panelH_, lastRoot_, spellOn_ ? 1 : 0, spellLang_));
 }
 
@@ -102,6 +103,7 @@ void App::setup(const Options& opt) {
     }
     sessionTabs_.clear();
     startSpell();
+    if (opt.screenshot.empty()) toolsCheck(true);
     if (opt.screenshot.empty() && !any && tabs_.empty() && root_.empty() && (!recentProjects_.empty() || !recentFiles_.empty())) openDialog(DialogKind::Projects);
 }
 
@@ -136,6 +138,8 @@ int App::run(const Options& opt) {
     if (const char* f = std::getenv("SYRAX_UI_FONT"); f && *f) fonts.ui = f;
     if (auto r = font_.load(fonts); !r) { std::println(std::cerr, "syrax: {}", r.error()); return 1; }
     loadSettings();
+    configureTools();
+    toolchain::init();   // Syrax's tools folder first on PATH: a downloaded Tectonic is found by the compiler
     if (!opt.screenshot.empty()) { screenshot(opt); return 0; }
 
     win_.onResize = [this](int w, int h, float s) { onResize(w, h, s); };
@@ -364,6 +368,7 @@ void App::finishCompile(CompileResult r) {
     compiling_ = false;
     everCompiled_ = true;
     lastOk_ = false;
+    if (r.error.find("TeX engine was not found") != std::string::npos && !compileSilent_ && dialog_ == DialogKind::None) { toolsCheck(false); openDialog(DialogKind::Tools); }
     if (!r.error.empty()) { setMessage(r.error, true, 8); panelShown_ = true; panelTab_ = 1; lastLog_ = r.error; compileDiags_.clear(); rebuildDiags(); return; }
     lastLog_ = std::move(r.log);
     lastMs_ = r.ms;
@@ -506,6 +511,8 @@ void App::command(std::string_view c) {
     else if (c == "enumerate") insertSnippet("\\begin{enumerate}\n  \\item \x01\n\\end{enumerate}\n");
     else if (c == "insert-table") openWizard(DialogKind::Table);
     else if (c == "insert-figure") openWizard(DialogKind::Figure);
+    else if (c.starts_with("tool-install:")) toolsDownload(std::string(c.substr(13)));   // test hook: the Download button of the Tools dialog
+    else if (c == "tools") { toolsCheck(false); openDialog(DialogKind::Tools); }
     else if (c == "wordcount") openWizard(DialogKind::WordCount);
     else if (c == "check") { runLint(); panelShown_ = true; panelTab_ = 0; setMessage(lintDiags_.empty() ? "No problems found in this file" : std::format("{} problem{} found", lintDiags_.size(), lintDiags_.size() == 1 ? "" : "s"), !lintDiags_.empty()); }
     else if (c == "export-zip") exportZip();
