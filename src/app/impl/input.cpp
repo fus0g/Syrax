@@ -212,10 +212,9 @@ void App::onMove(float x, float y) {
         case Drag::Select: if (d) { ui::dragSelect(*d, L_.editor, lh(), posAt(*d, x, y), y); ensureCursorVisible(*d); } break;
         case Drag::Minimap: if (d) d->targetY = mini_.jumpTarget(*d, L_.minimap, S(), maxScroll(*d), lh(), L_.editor.h, y); break;
         case Drag::Scrollbar: if (d) d->targetY = ui::scrollbarDragTarget(L_.editor, maxScroll(*d), y); break;
-        case Drag::GapSide: sideW_ = std::clamp((x - L_.margin - dragOffX_) / S(), 150.0f, 600.0f); break;
+        case Drag::GapSide: sideW_ = std::clamp((static_cast<float>(physical(wLog_, scale_)) - L_.activity.w - L_.margin * 1.5f - x - dragOffX_) / S(), 150.0f, 600.0f); break;
         case Drag::GapPdf: {
-            const float W = static_cast<float>(physical(wLog_, scale_));
-            pdfW_ = std::clamp((W - L_.margin - x - dragOffX_) / S(), 240.0f, 1600.0f);
+            pdfW_ = std::clamp((x - L_.margin * 1.5f - dragOffX_) / S(), 240.0f, 1600.0f);
             break;
         }
         case Drag::GapPanel: panelH_ = std::clamp((static_cast<float>(physical(hLog_, scale_)) - (L_.status.h) - y - dragOffY_) / S(), 90.0f, 800.0f); break;
@@ -308,7 +307,7 @@ void App::onButton(Button b, bool pressed) {
         return;
     }
     // dividers
-    if (L_.gapSide.contains(mx_, my_) || (L_.side.w > 0 && std::abs(mx_ - L_.side.right() - L_.margin / 2) < 4 * S() && my_ > L_.side.y)) { drag_ = Drag::GapSide; dragOffX_ = mx_ - L_.side.right() - L_.margin / 2; dragOffX_ = 0; return; }
+    if (L_.gapSide.contains(mx_, my_) || (L_.side.w > 0 && std::abs(mx_ - L_.side.x + L_.margin / 2) < 4 * S() && my_ > L_.side.y)) { drag_ = Drag::GapSide; dragOffX_ = 0; return; }
     if (L_.gapPdf.contains(mx_, my_)) { drag_ = Drag::GapPdf; dragOffX_ = 0; return; }
     if (L_.gapPanel.contains(mx_, my_)) { drag_ = Drag::GapPanel; dragOffY_ = 0; return; }
     // tabs
