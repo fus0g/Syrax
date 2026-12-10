@@ -43,6 +43,7 @@ bool App::shortcut(const KeyEvent& k) {
     switch (k.ch) {
         case 's': command(k.shift ? "save-all" : "save"); return true;
         case 'o': command(k.shift ? "open-file" : "open-folder"); return true;
+        case 'p': command("projects"); return true;
         case 'n': command(k.shift ? "templates" : "new-file"); return true;
         case 'b': command(k.shift ? "toggle-sidebar" : "bold"); return true;
         case 'i': command("italic"); return true;
@@ -66,6 +67,7 @@ bool App::shortcut(const KeyEvent& k) {
 void App::onKey(const KeyEvent& k) {
     caretOn_ = true;
     blinkAt_ = Clock::now();
+    if (mbar_.shown && k.key == Key::Escape) { mbarHide(); return; }
     if (menu_.open) {
         const auto r = menu_.key(k);
         if (r == ui::Menu::KeyResult::Close) menu_.open = false;
@@ -191,6 +193,15 @@ void App::onMove(float x, float y) {
     mx_ = x; my_ = y;
     dirty_ = true;
     hits_.pointerMoved(x, y);
+    {
+        const int h = hits_.at(x, y);
+        const int th = h >= BToolCompile && h <= BToolAuto ? h : -1;
+        if (th != toolHover_) { toolHover_ = th; toolHoverAt_ = Clock::now(); toolTipShown_ = false; }
+        if (menu_.open && mbar_.active >= 0) {   // with a dropdown open, pointing at another label opens that one
+            const int idx = mbarIndex(h);
+            if (idx >= 0 && idx != mbar_.active) mbarOpen(idx);
+        }
+    }
     if (menu_.open) { menu_.hover = menu_.itemAt(x, y, S()); updateCursor(); return; }
     hoverTab_ = L_.tabs.contains(x, y) ? bar_.tabAt(x, y) : -1;
     hoverClose_ = hoverTab_ >= 0 && bar_.onClose(hoverTab_, x, y) ? hoverTab_ : -1;
@@ -257,7 +268,7 @@ void App::onButton(Button b, bool pressed) {
         menu_.open = false;
         if (inside) return;
         const int hit = hits_.at(mx_, my_);
-        if (hit == BMenuFile || hit == BMenuView || hit == BMenuInsert || hit == BMenuTools) return;   // clicking the button that opened it closes it
+        if (mbarIndex(hit) >= 0) return;   // clicking the button that opened it closes it
     }
     if (dialog_ != DialogKind::None) {
         const auto pr = hits_.press(mx_, my_);
@@ -378,20 +389,19 @@ void App::click(int id, bool) {
         return;
     }
     switch (id) {
-        case BLogo: command("open-folder"); break;
+        case BLogo: mbarToggle(); break;
         case BSideTabFiles: sideTab_ = 0; break;
         case BSideTabOutline: sideTab_ = 1; break;
         case BSideTabSymbols: sideTab_ = 2; break;
-        case BMenuFile: case BMenuView: case BMenuInsert: case BMenuTools: {
-            if (menu_.open && menuKind_ == id) { menu_.open = false; break; }
-            const Rect r = hits_.rect(id);
-            openMenu(id, r);
+        case BMenuFile: case BMenuView: case BMenuInsert: case BMenuTools: case BMenuEdit: case BMenuHelp: {
+            if (menu_.open && menuKind_ == id) { menu_.open = false; mbar_.active = -1; break; }
+            mbarOpen(mbarIndex(id));
             break;
         }
-        case BCompile: if (compiling_) { compiler_.cancel(); compiling_ = false; setMessage("Compilation cancelled"); } else command("compile"); break;
-        case BAuto: command("auto"); break;
-        case BWinMin: win_.minimize(); break;
-        case BWinMax: win_.toggleMaximize(); break;
+        case BToolCompile: if (!compiling_) command("compile"); break;
+        case BToolStop: if (compiling_) { compiler_.cancel(); compiling_ = false; setMessage("Compilation cancelled"); } break;
+        case BToolSync: command("sync"); break;
+        case BToolAuto: command("auto"); break;
         case BWinClose: requestQuit(); break;
         case BPdfZoomIn: command("pdf-zoom-in"); break;
         case BPdfZoomOut: command("pdf-zoom-out"); break;
@@ -426,6 +436,7 @@ void App::click(int id, bool) {
 void App::onScroll(float dxPx, float dyPx, int stepsX, int stepsY) {
     const float dy = stepsY != 0 ? static_cast<float>(stepsY) * 3 * lh() : dyPx * scale_;
     const float dx = stepsX != 0 ? static_cast<float>(stepsX) * 3 * cw() : dxPx * scale_;
+    if (dialog_ == DialogKind::Projects) { recentScroll_ = std::clamp(recentScroll_ + dy, 0.0f, std::max(0.0f, recentMax_)); return; }
     if (menu_.open || dialog_ == DialogKind::Templates) {
         if (dialog_ == DialogKind::Templates) { /* the list is short */ }
         return;

@@ -29,7 +29,7 @@ namespace {
 enum MenuId : int {
     MNewFile = 1, MNewDoc, MTemplates, MOpenFolder, MOpenFile, MSave, MSaveAs, MSaveAll, MCloseTab, MCloseAll, MCloseProject, MQuit,
     MSidebar, MPdf, MProblems, MLog, MFind, MReplace, MGoto, MZoomIn, MZoomOut, MZoomReset, MSetMain, MShortcuts, MCompile, MSync,
-    MBold, MItalic, MUnderline, MEmph, MMono, MMathInline, MMathDisplay, MItemize, MEnumerate, MTable, MFigure, MSymbols, MOutline,
+    MUndo, MRedo, MFindMenu, MReplaceMenu, MGotoMenu, MComment, MProjects, MAutosave, MAutosaveEvery, MAbout, MBold, MItalic, MUnderline, MEmph, MMono, MMathInline, MMathDisplay, MItemize, MEnumerate, MTable, MFigure, MSymbols, MOutline,
     MWordCount, MCheck, MZip, MClean, MSpell, MSpellLang, MFindFiles, MPdfFind, MCut, MCopy, MPaste, MSelectAll, MAddDict, MIgnore, MSuggest0 = 500,
     MTreeNewFile, MTreeNewFolder, MTreeRename, MTreeDelete, MTreeMain, MTreeRefresh, MTreeOpen,
 };
@@ -46,7 +46,7 @@ void App::openMenu(int which, const Rect& anchor) {
     const bool hasText = t && t->doc;
     if (which == BMenuFile) {
         menu_.items = {item("New File...", MNewFile, "Ctrl+N"), item("New from Template...", MTemplates, "Ctrl+Shift+N"), item("New Untitled Document", MNewDoc), sep(),
-                       item("Open Folder...", MOpenFolder, "Ctrl+O"), item("Open File...", MOpenFile, "Ctrl+Alt+O"), sep(),
+                       item("Open Project...", MProjects, "Ctrl+Shift+P"), item("Open Folder...", MOpenFolder, "Ctrl+O"), item("Open File...", MOpenFile, "Ctrl+Shift+O"), sep(),
                        item("Save", MSave, "Ctrl+S", hasText), item("Save As...", MSaveAs, "", hasText), item("Save All", MSaveAll, "Ctrl+Shift+S"), sep(),
                        item("Close Tab", MCloseTab, "Ctrl+W", t != nullptr), item("Close Project", MCloseProject, "", tree_.isOpen()), sep(), item("Quit", MQuit, "Ctrl+Q")};
     } else if (which == BMenuView) {
@@ -56,6 +56,13 @@ void App::openMenu(int which, const Rect& anchor) {
                        item("Find...", MFind, "Ctrl+F", hasText), item("Replace...", MReplace, "Ctrl+H", hasText), item("Go to Line...", MGoto, "Ctrl+G", hasText), sep(),
                        item("Zoom In", MZoomIn, "Ctrl+="), item("Zoom Out", MZoomOut, "Ctrl+-"), item("Reset Zoom", MZoomReset, "Ctrl+0"), sep(),
                        item("Find in PDF...", MPdfFind, "", pages_.isOpen()), item("Compile This File Instead", MSetMain, "Ctrl+Alt+M", t && !t->path.empty()), item("Keyboard Shortcuts", MShortcuts, "F1")};
+    } else if (which == BMenuEdit) {
+        menu_.items = {item("Undo", MUndo, "Ctrl+Z", hasText), item("Redo", MRedo, "Ctrl+Y", hasText), sep(),
+                       item("Cut", MCut, "Ctrl+X", hasText), item("Copy", MCopy, "Ctrl+C", hasText), item("Paste", MPaste, "Ctrl+V", hasText), item("Select All", MSelectAll, "Ctrl+A", hasText), sep(),
+                       item("Find...", MFindMenu, "Ctrl+F", hasText), item("Replace...", MReplaceMenu, "Ctrl+H", hasText), item("Find in Files...", MFindFiles, "Ctrl+Shift+F"), item("Go to Line...", MGotoMenu, "Ctrl+G", hasText), sep(),
+                       item("Toggle Comment", MComment, "Ctrl+/", hasText)};
+    } else if (which == BMenuHelp) {
+        menu_.items = {item("Keyboard Shortcuts", MShortcuts, "F1"), item("About Syrax", MAbout)};
     } else if (which == BMenuInsert) {
         menu_.items = {item("Bold", MBold, "Ctrl+B", hasText), item("Italic", MItalic, "Ctrl+I", hasText), item("Underline", MUnderline, "Ctrl+U", hasText), item("Emphasis", MEmph, "Ctrl+E", hasText), item("Monospace", MMono, "", hasText), sep(),
                        item("Inline Math  $...$", MMathInline, "Ctrl+M", hasText), item("Display Math  \\[...\\]", MMathDisplay, "Ctrl+Shift+M", hasText), sep(),
@@ -63,7 +70,7 @@ void App::openMenu(int which, const Rect& anchor) {
                        item("Table...", MTable, "", hasText), item("Figure...", MFigure, "", hasText), item("Math Symbols", MSymbols), item("Document Outline", MOutline)};
     } else if (which == BMenuTools) {
         menu_.items = {item("Check Document", MCheck, "", hasText), item("Word Count...", MWordCount, "", hasText), sep(),
-                       item(spellOn_ ? "Spell Check: on" : "Spell Check: off", MSpell), item("Spell Language: " + (spellLang_.empty() ? std::string("default") : spellLang_), MSpellLang), item("Find in Files...", MFindFiles, "Ctrl+Shift+F"), sep(),
+                       item(spellOn_ ? "Spell Check: on" : "Spell Check: off", MSpell), item(autosave_ ? "Autosave: on" : "Autosave: off", MAutosave), item(std::format("Autosave Every: {}", autosaveSec_ >= 60 ? std::to_string(autosaveSec_ / 60) + " min" : std::to_string(autosaveSec_) + " s"), MAutosaveEvery), item("Spell Language: " + (spellLang_.empty() ? std::string("default") : spellLang_), MSpellLang), item("Find in Files...", MFindFiles, "Ctrl+Shift+F"), sep(),
                        item("Export Project as ZIP", MZip, "", tree_.isOpen()), item("Remove Auxiliary Files", MClean, "", tree_.isOpen())};
     } else if (which == -2) {   // a tab
         menu_.items = {item("Close", MCloseTab, "Ctrl+W"), item("Close All", MCloseAll, "Ctrl+Shift+W"), sep(), item("Compile This File Instead", MSetMain, "Ctrl+Alt+M", t && !t->path.empty())};
@@ -158,6 +165,16 @@ void App::menuCommand(int id) {
         case MCheck: command("check"); break;
         case MZip: command("export-zip"); break;
         case MClean: command("clean-aux"); break;
+        case MUndo: if (TextDocument* d = doc()) d->undo(); break;
+        case MRedo: if (TextDocument* d = doc()) d->redo(); break;
+        case MFindMenu: command("find"); break;
+        case MReplaceMenu: command("replace"); break;
+        case MGotoMenu: command("goto"); break;
+        case MComment: if (TextDocument* d = doc()) d->toggleComment(); break;
+        case MProjects: command("projects"); break;
+        case MAutosave: command("autosave"); break;
+        case MAutosaveEvery: command("autosave-every"); break;
+        case MAbout: setMessage(std::format("Syrax {}: a LaTeX editor on darksister, MIT licence", SYRAX_VERSION), false, 6); break;
         case MSpell: command("spell"); break;
         case MSpellLang: command("spell-language"); break;
         case MFindFiles: command("find-in-files"); break;
@@ -387,6 +404,19 @@ void App::openDialog(DialogKind k) {
     if (k == DialogKind::Templates) { dlgSel_ = 0; dlgName_.set(root_.empty() ? "" : (fs::exists(fs::path(root_) / "main.tex") ? "chapter.tex" : "main.tex")); }
 }
 
+void App::addRecentProject(const std::string& dir) {
+    std::erase(recentProjects_, dir);
+    recentProjects_.insert(recentProjects_.begin(), dir);
+    if (recentProjects_.size() > 20) recentProjects_.resize(20);
+    saveSettings();
+}
+
+void App::addRecentFile(const std::string& path) {
+    std::erase(recentFiles_, path);
+    recentFiles_.insert(recentFiles_.begin(), path);
+    if (recentFiles_.size() > 30) recentFiles_.resize(30);
+}
+
 void App::closeDialog() {
     dialog_ = DialogKind::None;
     pending_ = {};
@@ -445,6 +475,12 @@ bool App::dialogKey(const KeyEvent& k) {
         dlgName_.key(k, [this] { return win_.clipboard(); }, [this](const std::string& t) { win_.setClipboard(t); });
         return true;
     }
+    if (dialog_ == DialogKind::Projects) {
+        if (k.key == Key::Escape) closeDialog();
+        else if (k.key == Key::Tab) { projTab_ = 1 - projTab_; recentScroll_ = 0; }
+        else if (k.key == Key::Enter && !recentShown_.empty()) dialogClick(BDlgRecent0, false);
+        return true;
+    }
     if (dialog_ == DialogKind::Table || dialog_ == DialogKind::Figure) {
         if (k.key == Key::Escape) { closeDialog(); return true; }
         if (k.key == Key::Enter) { applyWizard(); return true; }
@@ -470,6 +506,21 @@ void App::dialogClick(int id, bool dbl) {
                 if (dbl) { const std::string name = dlgName_.text; const int sel = dlgSel_; closeDialog(); applyTemplate(sel, name); }
             } else if (id == BDlgOk) { const std::string name = dlgName_.text; const int sel = dlgSel_; closeDialog(); applyTemplate(sel, name); }
             else if (id == BDlgCancel || id == -1) closeDialog();
+            break;
+        case DialogKind::Projects:
+            if (id >= BDlgProjTab0 && id < BDlgProjTab0 + 2) { projTab_ = id - BDlgProjTab0; recentScroll_ = 0; }
+            else if (id >= BDlgRecentDel0 && id < BDlgRecentDel0 + 200) {
+                const std::size_t i = static_cast<std::size_t>(id - BDlgRecentDel0);
+                if (i < recentShown_.size()) { std::erase(projTab_ == 0 ? recentProjects_ : recentFiles_, recentShown_[i]); saveSettings(); }
+            } else if (id >= BDlgRecent0 && id < BDlgRecent0 + 200) {
+                const std::size_t i = static_cast<std::size_t>(id - BDlgRecent0);
+                if (i < recentShown_.size()) { const std::string path = recentShown_[i]; const bool proj = projTab_ == 0; closeDialog(); if (proj) openProject(path); else openPath(path); }
+            }
+            else if (id == BOpenFolder) { closeDialog(); command("open-folder"); }
+            else if (id == BOpenFile) { closeDialog(); command("open-file"); }
+            else if (id == BTemplates) { closeDialog(); command("templates"); }
+            else if (id == BNewDoc) { closeDialog(); command("new-untitled"); }
+            else if (id == -1) closeDialog();
             break;
         case DialogKind::Table: case DialogKind::Figure:
             if (id >= BDlgF0 && id < BDlgF0 + 4) dlgFocus_ = id - BDlgF0;
@@ -587,6 +638,7 @@ void App::drawDialog() {
         }
         return;
     }
+    if (dialog_ == DialogKind::Projects) { drawProjects(ui::modalPanel(hits_, area, s, 840, 500)); return; }
     if (dialog_ == DialogKind::Table || dialog_ == DialogKind::Figure || dialog_ == DialogKind::WordCount) {
         const bool table = dialog_ == DialogKind::Table, figure = dialog_ == DialogKind::Figure;
         const Rect r = ui::modalPanel(hits_, area, s, 520, table ? 470 : figure ? 520 : 400);
@@ -806,6 +858,82 @@ void App::drawCompletion() {
     const float W = static_cast<float>(physical(wLog_, scale_));
     compRect_ = {std::clamp(x - std::round(6 * s), 4.0f, std::max(4.0f, W - m.w - 4)), y, m.w, m.h};
     ui::drawPopup(p, compRect_, pc, m, theme::popup());
+}
+
+}  // namespace syrax
+
+// ------------------------------------------------------------------------------------------------ the project list (as in Daemon's welcome dialog)
+
+namespace syrax {
+
+void App::drawProjects(const Rect& r) {
+    const float s = S(), sideW = std::round(300 * s);
+    auto p = painter();
+    ui::splitPanel(p, dstyle_, r, sideW);
+    const float lx = r.x + 36 * s, cw0 = sideW - 56 * s;
+    const float lg = std::round(44 * s);
+    fill(lx, r.y + 44 * s, lg, lg, theme::accent, lg * 0.28f);
+    dl_.titleText(font_, std::round(lx + (lg - font_.titleWidth("S")) / 2), std::round(r.y + 44 * s + (lg - font_.titleLineHeight()) / 2), "S", theme::onAccent);
+    const float ty = r.y + 44 * s + lg + 18 * s;
+    dl_.titleText(font_, lx, ty, "Syrax", theme::text);
+    const float sub = ty + font_.titleLineHeight() + 2 * s;
+    p.label(lx, sub, uiH() + 6 * s, "LaTeX editor", theme::dim);
+    p.label(lx, r.bottom() - 40 * s, uiH() + 6 * s, std::string("Version ") + SYRAX_VERSION, theme::lineNum);
+    const float rowH = std::round(44 * s);
+    float by = sub + uiH() + 40 * s;
+    for (const auto& [label, keys, id, glyph, primary] : {std::tuple<const char*, const char*, int, char32_t, bool>{"Open Folder", "Ctrl+O", BOpenFolder, mdi::FolderOpen, true},
+                                                         {"Open File", "Ctrl+Shift+O", BOpenFile, mdi::File, false},
+                                                         {"From Template", "Ctrl+Shift+N", BTemplates, mdi::Doc, false},
+                                                         {"New Document", "", BNewDoc, mdi::File, false}}) {
+        ui::actionRow(p, hits_, dstyle_, {lx, by, cw0, rowH}, label, keys, id, glyph, primary);
+        by += rowH + 10 * s;
+    }
+    // the lists: projects and files
+    const float rx = r.x + sideW + 40 * s, rw = r.right() - rx - 30 * s;
+    const auto rects = ui::pillTabs(p, rx - 8 * s, r.y + 24 * s, std::round(uiH() + 22 * s), {"Recent Projects", "Recent Files"}, projTab_, 16, mx_, my_, theme::text, theme::dim);
+    for (std::size_t i = 0; i < rects.size(); ++i) hits_.add(rects[i], BDlgProjTab0 + static_cast<int>(i));
+    std::vector<std::string> list;
+    std::error_code ec;
+    for (const auto& path : projTab_ == 0 ? recentProjects_ : recentFiles_)
+        if (projTab_ == 0 ? fs::is_directory(path, ec) : fs::is_regular_file(path, ec)) list.push_back(path);
+    recentShown_ = list;
+    if (!list.empty()) p.labelRight(rx + rw, r.y + 24 * s, std::round(uiH() + 22 * s), std::to_string(list.size()), theme::lineNum);
+    const float top = r.y + 84 * s, rowH2 = std::round(54 * s), listH = r.bottom() - top - 24 * s;
+    if (list.empty()) {
+        const float cy = r.y + r.h / 2 - 20 * s, cx = rx + rw / 2;
+        p.labelCenter(cx, cy + 8 * s, uiH() + 10 * s, projTab_ == 0 ? "No recent projects" : "No recent files", theme::dim);
+        p.labelCenter(cx, cy + 8 * s + uiH() + 10 * s, uiH() + 10 * s, "Open a folder to get started", theme::lineNum);
+        return;
+    }
+    recentMax_ = static_cast<float>(list.size()) * rowH2 - listH;
+    recentScroll_ = std::clamp(recentScroll_, 0.0f, std::max(0.0f, recentMax_));
+    std::string home;
+    if (const char* h = std::getenv("HOME")) home = h;
+    const int ip = static_cast<int>(std::round(uiH() * 1.4f));
+    for (std::size_t i = 0; i < list.size() && i < 199; ++i) {
+        const float y = top + static_cast<float>(i) * rowH2 - recentScroll_;
+        if (y + rowH2 < top || y > top + listH) continue;
+        const Rect row{rx - 12 * s, y, rw + 24 * s, rowH2 - 4 * s};
+        const bool inside = y >= top - 1 && y + rowH2 <= top + listH + 1;   // rows cut by the list edge get no hit area
+        const int id = BDlgRecent0 + static_cast<int>(i), del = BDlgRecentDel0 + static_cast<int>(i);
+        if (inside) hits_.add(row, id);
+        const bool hot = hits_.hot(id) || hits_.hot(del);
+        if (hot) fill(row, theme::sideHover, 8 * s);
+        const fs::path path(list[i]);
+        if (projTab_ == 0) icon(rx, y + (rowH2 - 4 * s - static_cast<float>(ip)) / 2, ip, mdi::Folder, Color::rgb(0xc9a56a));
+        else drawFileIcon(rx, y + (rowH2 - 4 * s - static_cast<float>(ip)) / 2, path.filename().string(), 1);
+        const float tx = rx + static_cast<float>(ip) + 14 * s;
+        std::string where = path.parent_path().string();
+        if (!home.empty() && where.starts_with(home)) where = "~" + where.substr(home.size());
+        p.label(tx, y + 6 * s, uiH() + 8 * s, path.filename().string(), theme::text, rx + rw - 40 * s);
+        p.label(tx, y + 6 * s + uiH() + 6 * s, uiH() + 6 * s, where, theme::dim, rx + rw - 40 * s);
+        if (hot && inside) {   // forget this entry
+            const float bs = std::round(24 * s);
+            const Rect x{rx + rw - bs, y + (rowH2 - 4 * s - bs) / 2, bs, bs};
+            hits_.add(x, del);
+            ui::iconAction(p, x, mdi::Close, hits_.hot(del), theme::dim);
+        }
+    }
 }
 
 }  // namespace syrax

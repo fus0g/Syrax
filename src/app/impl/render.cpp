@@ -96,6 +96,7 @@ void App::drawFileIcon(float x, float y, const std::string& name, float alpha) {
 
 void App::draw() {
     layout();
+    mbarLayout();
     dl_.clear();
     hits_.clear();
     pics_.beginFrame();
@@ -119,6 +120,7 @@ void App::draw() {
     (void)m;
     drawTitleBar();
     drawStatus();
+    drawToolbarTip();
     drawCompletion();
     drawMenu();
     drawDialog();
@@ -130,93 +132,202 @@ void App::draw() {
 }
 
 // ------------------------------------------------------------------------------------------------ title bar
+// Laid out as in Daemon: the logo pill at the left slides the menu bar out (and pushes the toolbar along, the title steps aside),
+// the toolbar is one outlined cluster of round buttons, the compile status sits at the right next to the close pill.
+
+namespace {
+
+float ease(float t) { t = std::clamp(t, 0.0f, 1.0f); return t * t * (3 - 2 * t); }
+
+struct Top { const char* name; int id; };
+constexpr std::array<Top, 6> kTops = {{{"File", BMenuFile}, {"Edit", BMenuEdit}, {"View", BMenuView}, {"Insert", BMenuInsert}, {"Tools", BMenuTools}, {"Help", BMenuHelp}}};
+
+}  // namespace
+
+Rect App::closePill() const {
+    const float s = S(), d = std::round(L_.title.h - 8 * s);
+    return {L_.title.right() - std::round(8 * s) - d, L_.title.y + std::round((L_.title.h - d) / 2), d, d};
+}
+
+Rect App::logoPill() const {
+    const float s = S(), d = std::round(L_.title.h - 8 * s);
+    return {std::round(8 * s), L_.title.y + std::round((L_.title.h - d) / 2), d, d};
+}
+
+float App::barShift() const { return ease(mbar_.anim) * (mbar_.w + std::round(6 * S())); }
+
+int App::mbarIndex(int id) const {
+    for (std::size_t i = 0; i < kTops.size(); ++i) if (kTops[i].id == id) return static_cast<int>(i);
+    return -1;
+}
+
+void App::mbarLayout() {
+    mbar_.rects.clear();
+    const float s = S();
+    mbar_.x = std::round(46 * s);
+    float x = mbar_.x;
+    const float h = std::round(L_.title.h - 8 * s), y = L_.title.y + std::round((L_.title.h - h) / 2);
+    for (const auto& t : kTops) {
+        const float w = uiW(t.name) + 2 * std::round(12 * s);
+        mbar_.rects.push_back({x, y, w, h});
+        x += w;
+    }
+    mbar_.w = x - mbar_.x;
+}
+
+void App::mbarToggle() {
+    if (mbar_.shown) mbarHide();
+    else { mbar_.shown = true; mbar_.lastUse = Clock::now(); }
+    dirty_ = true;
+}
+
+void App::mbarHide() {
+    if (menu_.open && mbar_.active >= 0) menu_.open = false;
+    mbar_.shown = false;
+    mbar_.active = -1;
+    dirty_ = true;
+}
+
+void App::mbarOpen(int i) {
+    if (i < 0 || i >= static_cast<int>(kTops.size()) || static_cast<std::size_t>(i) >= mbar_.rects.size()) return;
+    openMenu(kTops[static_cast<std::size_t>(i)].id, mbar_.rects[static_cast<std::size_t>(i)]);
+    mbar_.active = i;
+    mbar_.lastUse = Clock::now();
+}
+
+// The bar goes away by itself 2.2 s after the pointer leaves it (never while a dropdown is open).
+void App::mbarTick(Clock::time_point now) {
+    if (!mbar_.shown) return;
+    const Rect lg = logoPill();
+    const Rect zone{lg.x, L_.title.y, mbar_.x + mbar_.w - lg.x + std::round(6 * S()), L_.title.h};
+    if (menu_.open || zone.contains(mx_, my_)) { mbar_.lastUse = now; return; }
+    if (now - mbar_.lastUse > std::chrono::milliseconds(2200)) mbarHide();
+}
+
+void App::drawMenuBar() {
+    if (mbar_.anim < 0.01f) return;
+    const float s = S(), a = ease(mbar_.anim);
+    const float clipX = mbar_.x + (mbar_.w + 6 * s) * a;   // the text is revealed as the toolbar slides away
+    auto p = painter();
+    for (std::size_t i = 0; i < mbar_.rects.size(); ++i) {
+        const Rect& r = mbar_.rects[i];
+        const int id = kTops[i].id;
+        if (mbar_.anim > 0.95f) hits_.add(r, id);
+        const bool hot = hits_.hot(id), open = menu_.open && mbar_.active == static_cast<int>(i);
+        if ((hot || open) && r.right() <= clipX) fill(r, open ? theme::selection : Color::rgb(0xffffff, 24), r.h / 2);
+        p.label(r.x + std::round(12 * s), r.y, r.h, kTops[i].name, theme::text.alpha(static_cast<std::uint8_t>(255 * a)), clipX);
+    }
+}
 
 void App::drawTitleBar() {
     const Rect& t = L_.title;
-    const float s = S();
+    const float s = S(), hair = std::max(1.0f, std::round(0.8f * s));
     carve(t);
     auto p = painter();
-    const float d = std::round(t.h - 8 * s);
-    const float y = t.y + std::round((t.h - d) / 2);
-    float x = std::round(8 * s);
-    // logo
-    const Rect logo{x, y, d, d};
-    hits_.add(logo, BLogo);
-    pillBox(logo, hits_.hot(BLogo), Color::rgb(0x23252b));
-    {
-        const float k = std::round(d * 0.5f);
-        fill(logo.x + (d - k) / 2, logo.y + (d - k) / 2, k, k, theme::accent, k * 0.3f);
-        const float lw = p.width("S");
-        p.label(logo.x + (d - lw) / 2, logo.y + (d - k) / 2, k, "S", theme::onAccent);
-    }
-    x += d + std::round(10 * s);
-    // File / View text buttons
-    auto textButton = [&](std::string_view name, int id) {
-        const float w = uiW(name) + std::round(22 * s);
-        const Rect r{x, y, w, d};
-        hits_.add(r, id);
-        const bool open = menu_.open && menuKind_ == id;
-        if (hits_.hot(id) || open) fill(r, Color::rgb(0xffffff, open ? 26 : 16), d / 2);
-        p.labelCenter(r.x + w / 2, r.y, r.h, name, hits_.hot(id) || open ? theme::text : theme::dim);
-        x += w + std::round(2 * s);
+    auto pill = [&](const Rect& r, bool hot, Color hotFill) {   // the look of Daemon's activity-bar pills
+        fill(r, Color::rgb(0xffffff, 34), r.w / 2);
+        fill(r.x + hair, r.y + hair, r.w - 2 * hair, r.h - 2 * hair, hot ? hotFill : Color::rgb(0x0d0e11), r.w / 2 - hair);
     };
-    textButton("File", BMenuFile);
-    textButton("View", BMenuView);
-    textButton("Insert", BMenuInsert);
-    textButton("Tools", BMenuTools);
-
-    // window controls (client-side decorations) and the compile cluster on the right
-    float rx = t.right() - std::round(8 * s);
+    // close: a circular pill at the right (the only window button: no minimise / maximise)
+    const Rect c = closePill();
+    float rightEdge = t.right() - std::round(14 * s);
     if (L_.csd) {
-        const int isz = std::max(12, static_cast<int>(std::round(uiH() * 0.9f)));
-        auto winBtn = [&](int id, char32_t glyph, bool danger) {
-            const Rect r{rx - d, y, d, d};
-            hits_.add(r, id);
-            const bool hot = hits_.hot(id);
-            pillBox(r, hot, danger ? theme::danger : Color::rgb(0x23252b));
-            iconIn(r, isz, glyph, hot && danger ? Color::rgb(0xffffff) : theme::text);
-            rx -= d + std::round(6 * s);
-        };
-        winBtn(BWinClose, mdi::Close, true);
-        winBtn(BWinMax, win_.maximized() ? mdi::Minimize : mdi::Maximize, false);
-        winBtn(BWinMin, mdi2::Minus, false);
-        rx -= std::round(6 * s);
+        hits_.add(c, BWinClose);
+        const bool hot = hits_.hot(BWinClose);
+        pill(c, hot, theme::danger);
+        const int ip = std::max(12, static_cast<int>(std::round(uiH() * 0.9f)));
+        iconIn(c, ip, mdi::Close, hot ? Color::rgb(0xffffff) : theme::text);
+        rightEdge = c.x - std::round(14 * s);
     }
-    // Compile: the accent pill
+    // logo: opens the menu bar
+    const Rect lg = logoPill();
+    hits_.add(lg, BLogo);
+    pill(lg, hits_.hot(BLogo) || mbar_.shown, Color::rgb(0x23252b));
     {
-        const std::string text = compiling_ ? "Compiling" : "Compile";
-        const int isz = std::max(12, static_cast<int>(std::round(uiH() * 0.95f)));
-        const float w = uiW(text) + isz + std::round(36 * s);
-        const Rect r{rx - w, y, w, d};
-        hits_.add(r, BCompile);
-        const bool hot = hits_.hot(BCompile);
-        const Color base = compiling_ ? theme::accentDeep : theme::accent;
-        fill(r, hot ? base.mix(Color::rgb(0xffffff), 0.2f) : base, d / 2);
-        icon(r.x + std::round(14 * s), r.y + (d - static_cast<float>(isz)) / 2, isz, compiling_ ? mdi::Refresh : mdi::Play, theme::onAccent);
-        p.label(r.x + std::round(14 * s) + static_cast<float>(isz) + std::round(8 * s), r.y, r.h, text, theme::onAccent);
-        rx = r.x - std::round(8 * s);
+        const float k = std::round(lg.w * 0.5f);
+        fill(lg.x + (lg.w - k) / 2, lg.y + (lg.h - k) / 2, k, k, theme::accent, k * 0.3f);
+        p.label(lg.x + (lg.w - p.width("S")) / 2, lg.y + (lg.h - k) / 2, k, "S", theme::onAccent);
     }
-    // Auto toggle
+
+    // the toolbar: one cluster, pushed right while the menu bar is out
+    const float ch = std::round(t.h - 8 * s), cy = t.y + std::round((t.h - ch) / 2);
+    const float bw = std::round(ch * 1.08f), div = std::round(9 * s), pad = std::round(2 * s);
+    float x = std::round(46 * s) + barShift();
+    const Rect cl{x, cy, pad * 2 + bw * 4 + div * 2, ch};
+    pill(cl, false, Color::rgb(0x0d0e11));
+    struct Btn { int id; char32_t glyph; bool enabled; bool on; const char* tip; const char* keys; };
+    const Btn btns[] = {
+        {BToolCompile, compiling_ ? mdi::Refresh : mdi::Play, true, false, compiling_ ? "Compiling..." : "Compile", "Ctrl+Enter"},
+        {BToolStop, mdi::Stop, compiling_, false, "Stop", ""},
+        {BToolSync, 0xF01A4, pages_.isOpen() && doc() != nullptr, false, "Jump to the PDF", "Ctrl+Alt+J"},
+        {BToolAuto, 0xF140B, true, autoCompile_, autoCompile_ ? "Auto compile: on" : "Auto compile: off", ""},
+    };
+    float bx = cl.x + pad;
+    const int ip = std::max(14, static_cast<int>(std::round(cl.h * 0.6f)));
+    int tipIdx = -1;
+    for (std::size_t i = 0; i < std::size(btns); ++i) {
+        const Btn& b = btns[i];
+        const Rect r{bx, cy, bw, ch};
+        hits_.add(r, b.id);
+        const bool hot = hits_.hot(b.id) && b.enabled;
+        const float d = std::round(r.h - 6 * s);
+        const Rect circle{r.x + (r.w - d) / 2, r.y + 3 * s, d, d};
+        Color glyph = b.enabled ? Color::rgb(0xffffff) : Color::rgb(0xffffff, 80);
+        if (b.id == BToolCompile) { fill(circle, hot ? theme::accent.mix(Color::rgb(0xffffff), 0.2f) : (compiling_ ? theme::accentDeep : theme::accent), d / 2); glyph = theme::onAccent; }
+        else if (hot) fill(circle, Color::rgb(0xffffff, 30), d / 2);
+        else if (b.on) fill(circle, theme::accent.alpha(40), d / 2);
+        if (b.id == BToolStop && compiling_) glyph = theme::danger;
+        if (b.id == BToolAuto && b.on) glyph = theme::accent;
+        iconIn(r, ip, b.glyph, glyph);
+        if (hits_.hot(b.id)) tipIdx = static_cast<int>(i);
+        bx += bw;
+        if (i == 1 || i == 2) { fill(bx + std::round(4 * s), cl.y + std::round(8 * s), hair, cl.h - std::round(16 * s), Color::rgb(0xffffff, 30)); bx += div; }
+    }
+    if (tipIdx >= 0 && toolTipShown_ && !menu_.open && dialog_ == DialogKind::None) tip_ = std::string(btns[tipIdx].tip) + "\n" + btns[tipIdx].keys;
+    else tip_.clear();
+    const float toolEnd = cl.right();
+
+    // the compile status at the right: text and, while it runs, a slim moving bar
+    float statusLeft = rightEdge;
     {
-        const float w = uiW("Auto") + std::round(40 * s);
-        const Rect r{rx - w, y, w, d};
-        hits_.add(r, BAuto);
-        pillBox(r, hits_.hot(BAuto), Color::rgb(0x23252b));
-        const float dd = std::round(8 * s);
-        fill(r.x + std::round(13 * s), r.y + (d - dd) / 2, dd, dd, autoCompile_ ? theme::accent : theme::lineNum, dd / 2);
-        p.label(r.x + std::round(13 * s) + dd + std::round(8 * s), r.y, r.h, "Auto", autoCompile_ ? theme::text : theme::dim);
-        rx = r.x - std::round(10 * s);
+        std::string text;
+        Color col = theme::dim;
+        const int errs = static_cast<int>(std::ranges::count_if(diags_, [](const auto& d) { return d.severity == tex::Severity::Error; }));
+        if (compiling_) { text = "Compiling"; col = theme::text; }
+        else if (everCompiled_) {
+            if (errs) { text = std::format("{} error{}", errs, errs == 1 ? "" : "s"); col = theme::danger; }
+            else text = std::format("Compiled in {:.1f}s", static_cast<double>(lastMs_) / 1000.0);
+        }
+        if (!text.empty()) {
+            statusLeft = p.labelRight(rightEdge, t.y, t.h, text, col) - std::round(12 * s);
+            if (compiling_) {
+                const float bw2 = std::round(96 * s), bh = std::max(3.0f, std::round(4 * s)), by = t.y + (t.h - bh) / 2;
+                fill(statusLeft - bw2, by, bw2, bh, theme::border, bh / 2);
+                const double tt = std::chrono::duration<double>(Clock::now().time_since_epoch()).count();
+                const float seg = bw2 * 0.35f, pos = static_cast<float>(std::fmod(tt * 0.9, 1.0)) * (bw2 + seg) - seg;
+                const float x0 = std::max(0.0f, pos), x1 = std::min(bw2, pos + seg);
+                if (x1 > x0) fill(statusLeft - bw2 + x0, by, x1 - x0, bh, theme::accent, bh / 2);
+                statusLeft -= bw2 + std::round(12 * s);
+            }
+        }
     }
-    // title in the middle
+    drawMenuBar();
+    // the title, only while the menu bar is away
     std::string title = "Syrax";
     if (Tab* tab = cur(); tab) title = tab->name + (tab->modified() ? " \xE2\x80\xA2" : "");
     if (!root_.empty()) title += "  \xE2\x80\x94  " + fs::path(root_).filename().string();
-    const float avail = rx - x - std::round(20 * s);
-    const float tw = std::min(uiW(title), avail);
-    if (avail > 60 * s) {
-        const float tx = std::max(x + std::round(10 * s), (t.w - tw) / 2);
-        p.label(tx, t.y, t.h, title, theme::dim, tx + avail);
-    }
+    const float maxX = statusLeft - std::round(12 * s);
+    const float tw = std::min(uiW(title), maxX - toolEnd - std::round(24 * s));
+    if (mbar_.anim < 0.01f && tw > 40 * s) p.label(std::max(toolEnd + std::round(12 * s), (t.w - tw) / 2), t.y, t.h, title, theme::dim, maxX);
+}
+
+void App::drawToolbarTip() {
+    if (tip_.empty()) return;
+    const auto nl = tip_.find('\n');
+    auto p = painter();
+    const std::string name = tip_.substr(0, nl), keys = nl == std::string::npos ? std::string() : tip_.substr(nl + 1);
+    const Rect r = hits_.rect(toolHover_ >= 0 ? toolHover_ : BToolCompile);
+    ui::tooltip(p, r.x, r.bottom() + 8 * S(), static_cast<float>(physical(wLog_, scale_)), name, keys);
 }
 
 // ------------------------------------------------------------------------------------------------ sidebar

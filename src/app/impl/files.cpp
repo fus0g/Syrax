@@ -68,6 +68,7 @@ bool App::openText(const std::string& path) {
     t->name = t->doc->name;
     tabs_.push_back(std::move(t));
     cur_ = static_cast<int>(tabs_.size()) - 1;
+    addRecentFile(path);
     refreshLabels();
     return true;
 }
@@ -180,6 +181,7 @@ void App::openProject(const std::string& dir) {
     std::string err;
     if (!tree_.open(dir, err)) { setMessage(err.empty() ? "cannot open " + dir : err, true); return; }
     root_ = dir;
+    addRecentProject(dir);
     mainFile_ = findMainFile();
     treeScroll_ = 0;
     sidebar_ = true;

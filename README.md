@@ -12,6 +12,8 @@ An offline LaTeX editor for Linux, built on [darksister](../darksister) (C++23 m
 - Formatting shortcuts (bold, italic, underline, math), table and figure wizards, list snippets.
 - Spell checking through hunspell (squiggles, right-click suggestions, personal dictionary, language switch).
 - Find in files, find in the PDF, export the project as a ZIP, remove auxiliary files.
+- Title bar as in Daemon: the logo slides out the menu bar, a compile toolbar with tooltips, a status readout and a close button.
+- Recent projects and files (File > Open Project, Ctrl+Shift+P) and autosave (Tools menu: on/off and every 5 s to 5 min).
 - Templates, file operations, client-side window decorations.
 
 Not included: real-time collaboration, comments and track changes, history on a server, grammar checking servers, Git/Zotero integrations, AI features, and code folding.

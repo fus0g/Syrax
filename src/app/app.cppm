@@ -55,10 +55,11 @@ enum Btn : int {
     BTabProblems, BTabLog, BPanelHide, BPanelShow, BSideNewFile, BSideNewFolder, BSideRefresh, BSideHide,
     BPromptClose, BFindNext, BFindPrev, BFindCase, BReplaceOne, BReplaceAll,
     BOpenFolder, BOpenFile, BNewDoc, BTemplates, BReveal,
-    BSideTabFiles, BSideTabOutline, BSideTabSymbols, BMenuInsert, BMenuTools,
+    BSideTabFiles, BSideTabOutline, BSideTabSymbols, BMenuInsert, BMenuTools, BMenuEdit, BMenuHelp,
+    BToolCompile, BToolStop, BToolSync, BToolAuto,
     BDlgOk, BDlgCancel, BDlgDiscard, BDlgField, BDlgF0 = 900, BDlgChk0 = 950,   // wizard fields and check boxes: + i
     BDlgRow0 = 1000,   // template rows: BDlgRow0 + i
-    BOutlineRow0 = 20000, BSymGroup0 = 29000, BSymbol0 = 30000, BImgRow0 = 40000, BSearchRow0 = 60000, BTabSearch = 59000, BPdfFind = 59001,
+    BOutlineRow0 = 20000, BSymGroup0 = 29000, BSymbol0 = 30000, BImgRow0 = 40000, BDlgRecent0 = 70000, BDlgRecentDel0 = 70200, BDlgProjTab0 = 70400, BSearchRow0 = 60000, BTabSearch = 59000, BPdfFind = 59001,
     BProblemRow0 = 100000,                                          // problem rows: BProblemRow0 + i
 };
 
@@ -75,7 +76,7 @@ struct Tab {
 };
 
 enum class PromptKind { None, Find, Replace, GotoLine, NewFile, NewFolder, Rename, FindInFiles, PdfFind };
-enum class DialogKind { None, Templates, Confirm, Message, Shortcuts, Table, Figure, WordCount };
+enum class DialogKind { None, Templates, Confirm, Message, Shortcuts, Table, Figure, WordCount, Projects };
 
 // What the confirm dialog will do once the user decides.
 struct PendingAction {
@@ -184,6 +185,21 @@ private:
     void iconIn(const Rect& r, int size, char32_t glyph, Color c);
     void pillBox(const Rect& r, bool hot, Color fillHot);
     void drawTitleBar();
+    void drawToolbarTip();
+    Rect closePill() const;
+    Rect logoPill() const;
+    float barShift() const;
+    int mbarIndex(int id) const;
+    void mbarLayout();
+    void mbarToggle();
+    void mbarHide();
+    void mbarOpen(int i);
+    void mbarTick(Clock::time_point now);
+    void drawMenuBar();
+    void drawProjects(const Rect& r);
+    void addRecentProject(const std::string& dir);
+    void addRecentFile(const std::string& path);
+    void autosave(Clock::time_point now);
     void drawSidebar();
     void drawOutline();
     void drawSymbols();
@@ -293,6 +309,27 @@ private:
     std::string message_;
     bool messageError_ = false;
     int hoverBtn_ = BNone;
+
+    // the title bar: a menu bar that the logo slides out, a toolbar that is pushed along
+    struct MenuBar {
+        bool shown = false;
+        float anim = 0;                 // 0 hidden .. 1 fully out
+        int active = -1;                // the open dropdown (index into the labels)
+        float x = 0, w = 0;
+        std::vector<Rect> rects;
+        Clock::time_point lastUse{};
+    } mbar_;
+    int toolHover_ = -1;
+    Clock::time_point toolHoverAt_{};
+    bool toolTipShown_ = false;
+    // recent projects and files, autosave
+    std::vector<std::string> recentProjects_, recentFiles_;
+    int projTab_ = 0;
+    float recentScroll_ = 0, recentMax_ = 0;
+    std::vector<std::string> recentShown_;
+    bool autosave_ = true;
+    int autosaveSec_ = 10;
+    Clock::time_point lastAutosave_ = Clock::now();
 
     // spelling, search
     darksister::SpellChecker spell_;

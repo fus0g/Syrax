@@ -49,6 +49,10 @@ void App::loadSettings() {
         else if (k == "pdfW") pdfW_ = std::clamp(static_cast<float>(std::atof(v.c_str())), 0.0f, 1600.0f);
         else if (k == "panelH") panelH_ = std::clamp(static_cast<float>(std::atof(v.c_str())), 90.0f, 800.0f);
         else if (k == "folder") root_ = v;
+        else if (k == "recent") { if (recentProjects_.size() < 20) recentProjects_.push_back(v); }
+        else if (k == "recentFile") { if (recentFiles_.size() < 30) recentFiles_.push_back(v); }
+        else if (k == "autosave") autosave_ = v != "0";
+        else if (k == "autosaveSec") autosaveSec_ = std::clamp(std::atoi(v.c_str()), 3, 3600);
         else if (k == "spell") spellOn_ = v != "0";
         else if (k == "spellLang") spellLang_ = v;
     }
@@ -58,7 +62,10 @@ void App::saveSettings() const {
     const std::string p = settingsPath();
     std::error_code ec;
     fs::create_directories(fs::path(p).parent_path(), ec);
-    writeFile(p, std::format("auto={}\nsidebar={}\npdf={}\nsideW={:.0f}\npdfW={:.0f}\npanelH={:.0f}\nfolder={}\nspell={}\nspellLang={}\n", autoCompile_ ? 1 : 0, sidebar_ ? 1 : 0, pdfShown_ ? 1 : 0, sideW_,
+    std::string recents;
+    for (const auto& r : recentProjects_) recents += "recent=" + r + "\n";
+    for (const auto& r : recentFiles_) recents += "recentFile=" + r + "\n";
+    writeFile(p, recents + std::format("autosave={}\nautosaveSec={}\n", autosave_ ? 1 : 0, autosaveSec_) + std::format("auto={}\nsidebar={}\npdf={}\nsideW={:.0f}\npdfW={:.0f}\npanelH={:.0f}\nfolder={}\nspell={}\nspellLang={}\n", autoCompile_ ? 1 : 0, sidebar_ ? 1 : 0, pdfShown_ ? 1 : 0, sideW_,
                              pdfW_, panelH_, root_, spellOn_ ? 1 : 0, spellLang_));
 }
 
@@ -80,6 +87,7 @@ void App::setup(const Options& opt) {
     }
     if (!any && !remembered.empty() && fs::is_directory(remembered)) openProject(remembered);
     startSpell();
+    if (opt.screenshot.empty() && !any && tabs_.empty() && root_.empty() && (!recentProjects_.empty() || !recentFiles_.empty())) openDialog(DialogKind::Projects);
 }
 
 void App::setMessage(std::string m, bool error, float seconds) {
@@ -186,6 +194,16 @@ bool App::update(Clock::time_point now, float dt) {
         }
     }
     if (now - diskCheck_ > std::chrono::seconds(2)) { diskCheck_ = now; reloadChangedFiles(); }
+    // the title bar: the menu bar slides out and back, a tooltip appears after the pointer rests on a toolbar button
+    {
+        const float target = mbar_.shown ? 1.0f : 0.0f;
+        if (std::abs(target - mbar_.anim) < 0.002f) { if (mbar_.anim != target) { mbar_.anim = target; dirty_ = true; } }
+        else { mbar_.anim += (target - mbar_.anim) * (1.0f - std::exp(-dt * 12.0f)); animating = true; }
+        mbarTick(now);
+        if (!menu_.open) mbar_.active = -1;
+        if (toolHover_ >= 0 && !toolTipShown_ && now - toolHoverAt_ > std::chrono::milliseconds(380)) { toolTipShown_ = true; dirty_ = true; }
+    }
+    autosave(now);
     // animations
     syncTabs();
     if (bar_.step(dt, false)) animating = true;
@@ -416,6 +434,18 @@ void App::command(std::string_view c) {
     else if (c == "prev-tab") { if (!tabs_.empty()) { cur_ = (cur_ + static_cast<int>(tabs_.size()) - 1) % static_cast<int>(tabs_.size()); closeCompletion(); } }
     else if (c == "shortcuts") openDialog(DialogKind::Shortcuts);
     else if (c == "reveal") revealCurrent();
+    else if (c == "projects") openDialog(DialogKind::Projects);
+    else if (c == "bar") mbarToggle();
+    else if (c.starts_with("bar-open:")) { mbar_.shown = true; mbar_.anim = 1; layout(); mbarLayout(); mbarOpen(std::atoi(std::string(c.substr(9)).c_str())); }
+    else if (c == "autosave") { autosave_ = !autosave_; setMessage(autosave_ ? "Autosave on" : "Autosave off"); saveSettings(); }
+    else if (c == "autosave-every") {
+        static constexpr std::array<int, 5> steps = {5, 10, 30, 60, 300};
+        const auto it = std::ranges::find(steps, autosaveSec_);
+        autosaveSec_ = steps[it == steps.end() ? 0 : static_cast<std::size_t>(it - steps.begin() + 1) % steps.size()];
+        autosave_ = true;
+        setMessage(autosaveSec_ >= 60 ? std::format("Autosave every {} min", autosaveSec_ / 60) : std::format("Autosave every {} s", autosaveSec_));
+        saveSettings();
+    }
     else if (c == "spell") { spellOn_ = !spellOn_; startSpell(); setMessage(!spellOn_ ? "Spell checking off" : spell_.available() ? "Spell checking: " + spell_.language() : "Spell checking needs hunspell (and a dictionary) installed", spellOn_ && !spell_.available()); }
     else if (c == "spell-language") {
         const auto langs = SpellChecker::languages();
@@ -500,6 +530,7 @@ void App::screenshot(const Options& opt) {
     if (TextDocument* d = doc()) { update(Clock::now(), 0); caret_.step(*d, static_cast<float>(displayCol(d->buf.line(d->cursor.line), d->cursor.col, d->tabWidth)) * cw(), cw(), lh(), 1, L_.textW, L_.editor.h, 0, true); }
     if (pages_.isOpen())   // give the page renderer time to deliver every visible page
         for (int i = 0; i < 80; ++i) { draw(); pics_.endFrame(); std::this_thread::sleep_for(std::chrono::milliseconds(25)); update(Clock::now(), 0.016f); }
+    mbar_.anim = mbar_.shown ? 1.0f : 0.0f;
     frames_ = 0;   // tabs snap to their final width
     draw();
     pics_.endFrame();
@@ -666,6 +697,28 @@ void App::pdfFindStep(bool forward) {
     for (std::size_t i = 0; i < pdfFindHits_.size(); ++i)
         if (pdfFindGroup_[i] == pdfFindCur_) { view_.scrollToPoint(pdfFindHits_[i].page, pdfFindHits_[i].y); break; }
     setMessage(std::format("{} of {} in the PDF", pdfFindCur_ + 1, n), false, 2);
+}
+
+}  // namespace syrax
+
+// ------------------------------------------------------------------------------------------------ autosave
+
+namespace syrax {
+
+// Every `autosaveSec_` seconds the modified documents that have a file are written. Untitled documents are left alone: they
+// would need a name, and asking in the middle of typing is worse than not saving.
+void App::autosave(Clock::time_point now) {
+    if (!autosave_ || now - lastAutosave_ < std::chrono::seconds(autosaveSec_)) return;
+    lastAutosave_ = now;
+    int n = 0;
+    for (auto& t : tabs_) {
+        if (!t->doc || t->path.empty() || !t->doc->modified()) continue;
+        if (auto r = t->doc->save(); !r) { setMessage("Autosave failed: " + r.error(), true, 7); continue; }
+        t->name = t->doc->name;
+        if (t->path.ends_with(".bib")) refreshBib();
+        ++n;
+    }
+    if (n) { refreshLabels(); setMessage(n == 1 ? "Autosaved" : std::format("Autosaved {} files", n), false, 2); dirty_ = true; }
 }
 
 }  // namespace syrax
