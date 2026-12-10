@@ -56,7 +56,7 @@ enum Btn : int {
     BPromptClose, BFindNext, BFindPrev, BFindCase, BReplaceOne, BReplaceAll,
     BOpenFolder, BOpenFile, BNewDoc, BTemplates, BReveal,
     BSideTabFiles, BSideTabOutline, BSideTabSymbols, BMenuInsert, BMenuTools, BMenuEdit, BMenuHelp,
-    BToolCompile, BToolStop, BToolSync, BToolAuto,
+    BToolCompile, BToolStop, BToolSync, BToolAuto, BToolMain,
     BDlgOk, BDlgCancel, BDlgDiscard, BDlgField, BDlgF0 = 900, BDlgChk0 = 950,   // wizard fields and check boxes: + i
     BDlgRow0 = 1000,   // template rows: BDlgRow0 + i
     BOutlineRow0 = 20000, BSymGroup0 = 29000, BSymbol0 = 30000, BImgRow0 = 40000, BDlgRecent0 = 70000, BDlgRecentDel0 = 70200, BDlgProjTab0 = 70400, BSearchRow0 = 60000, BTabSearch = 59000, BPdfFind = 59001,
@@ -186,6 +186,7 @@ private:
     void pillBox(const Rect& r, bool hot, Color fillHot);
     void drawTitleBar();
     void drawToolbarTip();
+    void openMainMenu(const Rect& anchor);
     Rect closePill() const;
     Rect logoPill() const;
     float barShift() const;
@@ -386,7 +387,8 @@ private:
     // overlays
     darksister::ui::Menu menu_;
     int menuKind_ = 0;                       // which menu is open (BMenuFile, BMenuView, 0 = tree context)
-    std::string menuTarget_;                 // path the tree context menu is about
+    std::string menuTarget_;
+    std::vector<std::string> mainChoices_;                 // path the tree context menu is about
     PromptKind promptKind_ = PromptKind::None;
     std::vector<darksister::ui::PromptField> prompt_;
     int promptActive_ = 0;

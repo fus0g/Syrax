@@ -115,6 +115,38 @@ void App::openEditorMenu(float x, float y) {
     menu_.hover = -1;
 }
 
+void App::openMainMenu(const Rect& anchor) {
+    menu_ = {};
+    menuKind_ = BToolMain;
+    mainChoices_.clear();
+    if (!root_.empty()) {   // the .tex files of the project that start a document
+        std::error_code ec;
+        int seen = 0;
+        for (auto it = fs::recursive_directory_iterator(root_, fs::directory_options::skip_permission_denied, ec); it != fs::recursive_directory_iterator() && mainChoices_.size() < 30; it.increment(ec)) {
+            if (ec || ++seen > 4000) break;
+            const std::string name = it->path().filename().string();
+            if (it->is_directory(ec) && (name.starts_with(".") || name == "build" || name == "node_modules")) { it.disable_recursion_pending(); continue; }
+            if (!it->is_regular_file(ec) || it->path().extension() != ".tex") continue;
+            std::ifstream in(it->path());
+            std::string head(4096, '\0');
+            in.read(head.data(), 4096);
+            head.resize(static_cast<std::size_t>(in.gcount()));
+            if (head.find("\\documentclass") != std::string::npos) mainChoices_.push_back(it->path().string());
+        }
+        std::ranges::sort(mainChoices_);
+    }
+    for (std::size_t i = 0; i < mainChoices_.size(); ++i) {
+        std::error_code rec;
+        ui::MenuItem m = item(fs::relative(mainChoices_[i], root_, rec).generic_string(), 800 + static_cast<int>(i));
+        menu_.items.push_back(m);
+    }
+    if (mainChoices_.empty()) menu_.items.push_back(item(root_.empty() ? "Open a project first" : "No document with \\documentclass", 0, "", false));
+    auto p = painter();
+    menu_.place(p, anchor.x, anchor.bottom() + std::round(4 * S()), static_cast<float>(physical(wLog_, scale_)), static_cast<float>(physical(hLog_, scale_)));
+    menu_.open = true;
+    menu_.hover = -1;
+}
+
 void App::openTreeMenu(float x, float y) {
     menu_ = {};
     menuKind_ = 0;
@@ -135,6 +167,12 @@ void App::openTreeMenu(float x, float y) {
 }
 
 void App::menuCommand(int id) {
+    if (id >= 800 && id < 830) {
+        const std::size_t i = static_cast<std::size_t>(id - 800);
+        if (i < mainChoices_.size()) { mainFile_ = mainChoices_[i]; setMessage("Compiling " + fs::path(mainFile_).filename().string() + " from now on"); }
+        dirty_ = true;
+        return;
+    }
     if (id >= MSuggest0 && id < MSuggest0 + 20) {
         const std::size_t i = static_cast<std::size_t>(id - MSuggest0);
         if (TextDocument* d = doc(); d && i < menuSuggestions_.size() && !spellWord_.empty()) {

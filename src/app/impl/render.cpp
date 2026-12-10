@@ -239,25 +239,38 @@ void App::drawTitleBar() {
         iconIn(c, ip, mdi::Close, hot ? Color::rgb(0xffffff) : theme::text);
         rightEdge = c.x - std::round(14 * s);
     }
-    // logo: opens the menu bar
+    // logo: a bare accent mark in a round pill; opens the menu bar
     const Rect lg = logoPill();
     hits_.add(lg, BLogo);
     pill(lg, hits_.hot(BLogo) || mbar_.shown, Color::rgb(0x23252b));
     {
-        const float k = std::round(lg.w * 0.5f);
-        fill(lg.x + (lg.w - k) / 2, lg.y + (lg.h - k) / 2, k, k, theme::accent, k * 0.3f);
-        p.label(lg.x + (lg.w - p.width("S")) / 2, lg.y + (lg.h - k) / 2, k, "S", theme::onAccent);
+        p.labelCenter(lg.x + lg.w / 2, lg.y, lg.h, "S", theme::accent);
     }
 
-    // the toolbar: one cluster, pushed right while the menu bar is out
+    // the toolbar: the file that is compiled (a dropdown chip), then one cluster of plain icon buttons; both are pushed right while the menu bar is out
     const float ch = std::round(t.h - 8 * s), cy = t.y + std::round((t.h - ch) / 2);
-    const float bw = std::round(ch * 1.08f), div = std::round(9 * s), pad = std::round(2 * s);
     float x = std::round(46 * s) + barShift();
+    {
+        std::string name = "No file";
+        if (!mainFile_.empty()) name = fs::path(mainFile_).filename().string();
+        else if (Tab* tab = cur(); tab && !tab->path.empty()) name = tab->name;
+        const float w = std::min(std::round(220 * s), uiW(name) + std::round(56 * s));
+        const Rect chip{x, cy, w, ch};
+        hits_.add(chip, BToolMain);
+        const bool hot = hits_.hot(BToolMain) || (menu_.open && menuKind_ == BToolMain);
+        fill(chip, Color::rgb(0xffffff, hot ? 56 : 34), chip.h / 2);
+        fill(chip.x + hair, chip.y + hair, chip.w - 2 * hair, chip.h - 2 * hair, hot ? Color::rgb(0x1a1c21) : Color::rgb(0x0d0e11), chip.h / 2 - hair);
+        p.label(chip.x + std::round(16 * s), chip.y, chip.h, name, theme::text, chip.right() - std::round(30 * s));
+        const int cs = std::max(8, static_cast<int>(std::round(uiH() * 0.6f)));
+        icon(chip.right() - static_cast<float>(cs) - std::round(12 * s), chip.y + (chip.h - static_cast<float>(cs)) / 2, cs, mdi::ChevronDown, theme::dim);
+        x += w + std::round(14 * s);
+    }
+    const float bw = std::round(ch * 1.08f), div = std::round(9 * s), pad = std::round(2 * s);
     const Rect cl{x, cy, pad * 2 + bw * 4 + div * 2, ch};
     pill(cl, false, Color::rgb(0x0d0e11));
     struct Btn { int id; char32_t glyph; bool enabled; bool on; const char* tip; const char* keys; };
     const Btn btns[] = {
-        {BToolCompile, compiling_ ? mdi::Refresh : mdi::Play, true, false, compiling_ ? "Compiling..." : "Compile", "Ctrl+Enter"},
+        {BToolCompile, mdi::Play, !compiling_, false, compiling_ ? "Compiling..." : "Compile", "Ctrl+Enter"},
         {BToolStop, mdi::Stop, compiling_, false, "Stop", ""},
         {BToolSync, 0xF01A4, pages_.isOpen() && doc() != nullptr, false, "Jump to the PDF", "Ctrl+Alt+J"},
         {BToolAuto, 0xF140B, true, autoCompile_, autoCompile_ ? "Auto compile: on" : "Auto compile: off", ""},
@@ -271,13 +284,12 @@ void App::drawTitleBar() {
         hits_.add(r, b.id);
         const bool hot = hits_.hot(b.id) && b.enabled;
         const float d = std::round(r.h - 6 * s);
-        const Rect circle{r.x + (r.w - d) / 2, r.y + 3 * s, d, d};
+        if (hot) fill(r.x + (r.w - d) / 2, r.y + 3 * s, d, d, Color::rgb(0xffffff, 30), d / 2);
+        else if (b.on) fill(r.x + (r.w - d) / 2, r.y + 3 * s, d, d, theme::accent.alpha(40), d / 2);
         Color glyph = b.enabled ? Color::rgb(0xffffff) : Color::rgb(0xffffff, 80);
-        if (b.id == BToolCompile) { fill(circle, hot ? theme::accent.mix(Color::rgb(0xffffff), 0.2f) : (compiling_ ? theme::accentDeep : theme::accent), d / 2); glyph = theme::onAccent; }
-        else if (hot) fill(circle, Color::rgb(0xffffff, 30), d / 2);
-        else if (b.on) fill(circle, theme::accent.alpha(40), d / 2);
         if (b.id == BToolStop && compiling_) glyph = theme::danger;
-        if (b.id == BToolAuto && b.on) glyph = theme::accent;
+        if (b.id == BToolCompile && compiling_) glyph = theme::accent;
+        if (b.id == BToolAuto) glyph = b.on ? theme::accent : Color::rgb(0xffffff, 190);
         iconIn(r, ip, b.glyph, glyph);
         if (hits_.hot(b.id)) tipIdx = static_cast<int>(i);
         bx += bw;
@@ -296,6 +308,7 @@ void App::drawTitleBar() {
         if (compiling_) { text = "Compiling"; col = theme::text; }
         else if (everCompiled_) {
             if (errs) { text = std::format("{} error{}", errs, errs == 1 ? "" : "s"); col = theme::danger; }
+            else if (!lastOk_) { text = "Compile failed"; col = theme::danger; }
             else text = std::format("Compiled in {:.1f}s", static_cast<double>(lastMs_) / 1000.0);
         }
         if (!text.empty()) {

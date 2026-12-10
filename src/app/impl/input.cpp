@@ -195,7 +195,7 @@ void App::onMove(float x, float y) {
     hits_.pointerMoved(x, y);
     {
         const int h = hits_.at(x, y);
-        const int th = h >= BToolCompile && h <= BToolAuto ? h : -1;
+        const int th = h >= BToolCompile && h <= BToolMain ? h : -1;
         if (th != toolHover_) { toolHover_ = th; toolHoverAt_ = Clock::now(); toolTipShown_ = false; }
         if (menu_.open && mbar_.active >= 0) {   // with a dropdown open, pointing at another label opens that one
             const int idx = mbarIndex(h);
@@ -401,6 +401,7 @@ void App::click(int id, bool) {
         case BToolCompile: if (!compiling_) command("compile"); break;
         case BToolStop: if (compiling_) { compiler_.cancel(); compiling_ = false; setMessage("Compilation cancelled"); } break;
         case BToolSync: command("sync"); break;
+        case BToolMain: if (menu_.open && menuKind_ == BToolMain) menu_.open = false; else openMainMenu(hits_.rect(BToolMain)); break;
         case BToolAuto: command("auto"); break;
         case BWinClose: requestQuit(); break;
         case BPdfZoomIn: command("pdf-zoom-in"); break;
