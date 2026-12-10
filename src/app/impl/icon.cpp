@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// syrax.app / icon - the application icon (a peach "S" on a dark tile, drawn from distance fields) and the launcher entry.
+// syrax.app / icon - the application icon (a golden dragon on a dark tile, filled from outlines) and the launcher entry.
 //
 // Wayland shells pick the taskbar icon from a .desktop file whose name matches the window's app id, so Syrax writes
 // ~/.local/share/applications/syrax.desktop and the icon PNGs on start (idempotent, user level). Compositors that support
@@ -16,64 +16,133 @@ namespace {
 
 constexpr float kPi = 3.14159265f;
 
+struct Pt { float x, y; };
+
 float rrectDist(float px, float py, float hx, float hy, float r) {   // signed distance to a rounded rectangle centred on the origin
     const float qx = std::abs(px) - hx + r, qy = std::abs(py) - hy + r;
     return std::hypot(std::max(qx, 0.0f), std::max(qy, 0.0f)) + std::min(std::max(qx, qy), 0.0f) - r;
 }
 
-// Distance to a stroked circular arc with round caps: centre (cx, cy), radius R, half stroke width hw, the arc covers the
-// angles within `half` of `mid` (radians, y down).
-float arcDist(float px, float py, float cx, float cy, float R, float hw, float mid, float half) {
-    const float dx = px - cx, dy = py - cy;
-    float d = std::atan2(dy, dx) - mid;
-    while (d > kPi) d -= 2 * kPi;
-    while (d < -kPi) d += 2 * kPi;
-    if (std::abs(d) <= half) return std::abs(std::hypot(dx, dy) - R) - hw;
-    float best = 1e9f;
-    for (const float sgn : {-1.0f, 1.0f}) {
-        const float a = mid + sgn * half;
-        best = std::min(best, std::hypot(px - (cx + R * std::cos(a)), py - (cy + R * std::sin(a))) - hw);
-    }
-    return best;
-}
-
-// The "S": two bowls, the top one open to the lower right, the bottom one to the upper left.
-float letterDist(float x, float y) {
-    constexpr float R = 0.135f, hw = 0.077f, deg = kPi / 180.0f;
-    const float top = arcDist(x, y, 0.5f, 0.365f, R, hw, -152.5f * deg, 117.5f * deg);
-    const float bot = arcDist(x, y, 0.5f, 0.635f, R, hw, 27.5f * deg, 117.5f * deg);
-    return std::min(top, bot);
-}
-
 float coverage(float sd, float px) { return std::clamp(0.5f - sd * px, 0.0f, 1.0f); }
+
+// Fills `poly` (even-odd, unit coordinates) into `mask` (size*size, union by max) with 4 sub-scanlines per pixel row and exact horizontal spans.
+void fillPolygon(std::vector<float>& mask, int size, const std::vector<Pt>& poly) {
+    if (poly.size() < 3) return;
+    const float n = static_cast<float>(size);
+    std::vector<Pt> fitted;   // the drawing is a little smaller and lower than the tile so the horns keep clear of its edge
+    for (const Pt& q : poly) fitted.push_back({(q.x - 0.5f) * 0.88f + 0.5f - 0.015f, (q.y - 0.5f) * 0.88f + 0.5f + 0.045f});
+    const std::vector<Pt>& poly2 = fitted;
+    float y0 = 1e9f, y1 = -1e9f;
+    for (const Pt& p : poly2) { y0 = std::min(y0, p.y * n); y1 = std::max(y1, p.y * n); }
+    const int r0 = std::max(0, static_cast<int>(std::floor(y0))), r1 = std::min(size - 1, static_cast<int>(std::floor(y1)));
+    std::vector<float> row(static_cast<std::size_t>(size));
+    std::vector<float> xs;
+    for (int py = r0; py <= r1; ++py) {
+        std::ranges::fill(row, 0.0f);
+        for (int k = 0; k < 4; ++k) {
+            const float y = static_cast<float>(py) + (static_cast<float>(k) + 0.5f) / 4;
+            xs.clear();
+            for (std::size_t i = 0; i < poly2.size(); ++i) {
+                const Pt a{poly2[i].x * n, poly2[i].y * n}, b{poly2[(i + 1) % poly2.size()].x * n, poly2[(i + 1) % poly2.size()].y * n};
+                if ((a.y <= y) == (b.y <= y)) continue;
+                xs.push_back(a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x));
+            }
+            std::ranges::sort(xs);
+            for (std::size_t i = 0; i + 1 < xs.size(); i += 2) {
+                const float xa = std::max(0.0f, xs[i]), xb = std::min(n, xs[i + 1]);
+                for (int px = static_cast<int>(std::floor(xa)); px <= static_cast<int>(std::floor(xb)) && px < size; ++px)
+                    row[static_cast<std::size_t>(px)] += (std::min(xb, static_cast<float>(px + 1)) - std::max(xa, static_cast<float>(px))) * 0.25f;
+            }
+        }
+        for (int px = 0; px < size; ++px) {
+            float& m = mask[static_cast<std::size_t>(py) * static_cast<std::size_t>(size) + static_cast<std::size_t>(px)];
+            m = std::max(m, std::min(1.0f, row[static_cast<std::size_t>(px)]));
+        }
+    }
+}
+
+// The dragon: an S-shaped body that narrows to a tail, a ridge of spines along the back, and a head with horns and whiskers.
+// Returns its coverage (the body, head and spines) and the eye.
+void dragonMasks(int size, std::vector<float>& gold, std::vector<float>& eye) {
+    const std::array<Pt, 10> ctl = {{{0.74f, 0.27f}, {0.69f, 0.25f}, {0.50f, 0.19f}, {0.31f, 0.31f}, {0.40f, 0.47f}, {0.62f, 0.56f}, {0.68f, 0.71f}, {0.54f, 0.83f}, {0.33f, 0.80f}, {0.22f, 0.66f}}};
+    // Catmull-Rom through the control points
+    std::vector<Pt> c;
+    for (std::size_t i = 1; i + 2 < ctl.size(); ++i)
+        for (int k = 0; k < 24; ++k) {
+            const float t = static_cast<float>(k) / 24, t2 = t * t, t3 = t2 * t;
+            const Pt &p0 = ctl[i - 1], &p1 = ctl[i], &p2 = ctl[i + 1], &p3 = ctl[i + 2];
+            const auto f = [&](float a, float b, float cc, float d) { return 0.5f * (2 * b + (-a + cc) * t + (2 * a - 5 * b + 4 * cc - d) * t2 + (-a + 3 * b - 3 * cc + d) * t3); };
+            c.push_back({f(p0.x, p1.x, p2.x, p3.x), f(p0.y, p1.y, p2.y, p3.y)});
+        }
+    c.push_back(ctl[ctl.size() - 2]);
+    const std::size_t N = c.size();
+    std::vector<Pt> tan(N), nor(N);
+    std::vector<float> w(N);
+    for (std::size_t i = 0; i < N; ++i) {
+        const Pt a = c[i == 0 ? 0 : i - 1], b = c[std::min(N - 1, i + 1)];
+        const float l = std::max(1e-6f, std::hypot(b.x - a.x, b.y - a.y));
+        tan[i] = {(b.x - a.x) / l, (b.y - a.y) / l};
+        nor[i] = {-tan[i].y, tan[i].x};   // the back (towards the screen top at the head)
+        const float t = static_cast<float>(i) / static_cast<float>(N - 1);
+        w[i] = 0.058f * std::pow(1.0f - t, 0.75f) + 0.004f;   // half width: thick neck, a point at the tail
+    }
+    std::vector<Pt> body;
+    for (std::size_t i = 0; i < N; ++i) body.push_back({c[i].x + nor[i].x * w[i], c[i].y + nor[i].y * w[i]});
+    for (std::size_t i = N; i-- > 0;) body.push_back({c[i].x - nor[i].x * w[i], c[i].y - nor[i].y * w[i]});
+    fillPolygon(gold, size, body);
+    // spines along the back
+    for (std::size_t i = 10; i + 6 < N; i += 7) {
+        const float t = static_cast<float>(i) / static_cast<float>(N - 1), h = 0.045f * (1.0f - t * 0.8f), hw = w[i] * 0.5f + 0.012f;
+        const Pt base = {c[i].x + nor[i].x * (w[i] - 0.004f), c[i].y + nor[i].y * (w[i] - 0.004f)};
+        fillPolygon(gold, size, {{base.x - tan[i].x * hw, base.y - tan[i].y * hw},
+                                 {base.x + nor[i].x * h + tan[i].x * hw * 0.9f, base.y + nor[i].y * h + tan[i].y * hw * 0.9f},
+                                 {base.x + tan[i].x * hw, base.y + tan[i].y * hw}});
+    }
+    // the head in its own frame: f = the way the dragon looks, s = up
+    const Pt f = {-tan[0].x, -tan[0].y}, s = nor[0], o = c[0];
+    const auto H = [&](float a, float b) { return Pt{o.x + f.x * a + s.x * b, o.y + f.y * a + s.y * b}; };
+    fillPolygon(gold, size, {H(-0.05f, 0.07f), H(0.02f, 0.085f), H(0.08f, 0.078f), H(0.15f, 0.05f), H(0.215f, 0.04f), H(0.235f, 0.015f), H(0.19f, 0.0f),
+                             H(0.11f, -0.004f), H(0.19f, -0.025f), H(0.16f, -0.055f), H(0.07f, -0.08f), H(-0.02f, -0.08f), H(-0.06f, -0.06f)});
+    fillPolygon(gold, size, {H(0.03f, 0.08f), H(-0.05f, 0.15f), H(-0.15f, 0.165f), H(-0.08f, 0.115f), H(-0.03f, 0.07f)});    // horns
+    fillPolygon(gold, size, {H(0.07f, 0.078f), H(0.03f, 0.17f), H(-0.05f, 0.235f), H(-0.01f, 0.14f), H(0.02f, 0.08f)});
+    fillPolygon(gold, size, {H(0.2f, 0.03f), H(0.16f, 0.1f), H(0.1f, 0.15f), H(0.14f, 0.085f), H(0.17f, 0.04f)});           // a brow ridge / crest
+    fillPolygon(gold, size, {H(0.2f, 0.0f), H(0.28f, -0.05f), H(0.3f, -0.12f), H(0.25f, -0.07f), H(0.18f, -0.015f)});       // a whisker
+    fillPolygon(gold, size, {H(0.09f, -0.07f), H(0.12f, -0.15f), H(0.08f, -0.2f), H(0.08f, -0.13f), H(0.05f, -0.075f)});    // a chin whisker
+    // the eye
+    fillPolygon(eye, size, {H(0.085f, 0.052f), H(0.125f, 0.056f), H(0.135f, 0.038f), H(0.095f, 0.03f)});
+}
 
 }  // namespace
 
 std::vector<std::uint32_t> appIconPixels(int size) {
-    std::vector<std::uint32_t> out(static_cast<std::size_t>(size) * static_cast<std::size_t>(size), 0);
+    const std::size_t total = static_cast<std::size_t>(size) * static_cast<std::size_t>(size);
+    std::vector<float> gold(total, 0.0f), eye(total, 0.0f);
+    dragonMasks(size, gold, eye);
+    std::vector<std::uint32_t> out(total, 0);
     const float n = static_cast<float>(size);
     for (int yi = 0; yi < size; ++yi)
         for (int xi = 0; xi < size; ++xi) {
+            const std::size_t at = static_cast<std::size_t>(yi) * static_cast<std::size_t>(size) + static_cast<std::size_t>(xi);
             const float x = (static_cast<float>(xi) + 0.5f) / n, y = (static_cast<float>(yi) + 0.5f) / n;
             const float tileCov = coverage(rrectDist(x - 0.5f, y - 0.5f, 0.47f, 0.47f, 0.215f), n);
             if (tileCov <= 0) continue;
-            // dark tile, a little lighter at the top, with a hairline of light around its edge
+            // dark tile with a hairline of light at its edge and a faint golden glow
             float r = 0x1d + (0x0b - 0x1d) * y, g = 0x1f + (0x0c - 0x1f) * y, b = 0x29 + (0x10 - 0x29) * y;
             const float edge = std::clamp(1.0f - std::abs(rrectDist(x - 0.5f, y - 0.5f, 0.47f, 0.47f, 0.215f) + 0.004f) * n * 0.7f, 0.0f, 1.0f) * 0.10f;
             r += (255 - r) * edge; g += (255 - g) * edge; b += (255 - b) * edge;
-            // a soft peach glow behind the letter
-            const float glow = std::clamp(1.0f - std::hypot(x - 0.5f, y - 0.5f) / 0.42f, 0.0f, 1.0f);
-            r += (0xff - r) * glow * glow * 0.10f; g += (0xc7 - g) * glow * glow * 0.10f; b += (0x99 - b) * glow * glow * 0.10f;
-            // the letter: peach, lighter on top
-            const float lc = coverage(letterDist(x, y), n);
-            if (lc > 0) {
-                const float t = std::clamp((y - 0.2f) / 0.6f, 0.0f, 1.0f);
-                const float lr = 0xff + (0xf0 - 0xff) * t, lg = 0xdf + (0x93 - 0xdf) * t, lb = 0xc0 + (0x5a - 0xc0) * t;
-                r += (lr - r) * lc; g += (lg - g) * lc; b += (lb - b) * lc;
+            const float glow = std::clamp(1.0f - std::hypot(x - 0.5f, y - 0.5f) / 0.45f, 0.0f, 1.0f);
+            r += (0xe8 - r) * glow * glow * 0.12f; g += (0xa8 - g) * glow * glow * 0.12f; b += (0x30 - b) * glow * glow * 0.12f;
+            // the dragon in gold: bright at the top, deep amber at the tail
+            if (const float m = gold[at]; m > 0) {
+                const float t = std::clamp((y - 0.15f) / 0.7f, 0.0f, 1.0f);
+                const float lr = t < 0.5f ? 0xff + (0xf2 - 0xff) * t * 2 : 0xf2 + (0xc2 - 0xf2) * (t - 0.5f) * 2;
+                const float lg = t < 0.5f ? 0xe3 + (0xb4 - 0xe3) * t * 2 : 0xb4 + (0x7a - 0xb4) * (t - 0.5f) * 2;
+                const float lb = t < 0.5f ? 0x8a + (0x3a - 0x8a) * t * 2 : 0x3a + (0x1c - 0x3a) * (t - 0.5f) * 2;
+                r += (lr - r) * m; g += (lg - g) * m; b += (lb - b) * m;
             }
+            if (const float m = eye[at]; m > 0) { r += (0x2a - r) * m; g += (0x10 - g) * m; b += (0x08 - b) * m; }
             const auto q = [&](float v) { return static_cast<std::uint32_t>(std::clamp(v * tileCov, 0.0f, 255.0f)); };
-            out[static_cast<std::size_t>(yi) * static_cast<std::size_t>(size) + static_cast<std::size_t>(xi)] =
-                (static_cast<std::uint32_t>(std::round(tileCov * 255.0f)) << 24) | (q(r) << 16) | (q(g) << 8) | q(b);
+            out[at] = (static_cast<std::uint32_t>(std::round(tileCov * 255.0f)) << 24) | (q(r) << 16) | (q(g) << 8) | q(b);
         }
     return out;
 }
@@ -104,7 +173,7 @@ void App::installDesktopEntry() {
         if (writeFile(desktop.string(), entry)) changed = true;
     }
 
-    constexpr std::string_view kIconRev = "s-1";   // bump when the drawing changes
+    constexpr std::string_view kIconRev = "dragon-1";   // bump when the drawing changes
     const fs::path stamp = data / "icons/hicolor/.syrax-icon-rev";
     const bool fresh = readFile(stamp.string()).value_or("") == kIconRev;
     for (const int size : {48, 128, 256}) {
