@@ -244,10 +244,19 @@ void App::drawTitleBar() {
     // logo: a bare accent mark in a round pill; opens the menu bar
     const Rect lg = logoPill();
     hits_.add(lg, BLogo);
-    pill(lg, hits_.hot(BLogo) || mbar_.shown, Color::rgb(0x23252b));
-    {
-        p.labelCenter(lg.x + lg.w / 2, lg.y, lg.h, "S", theme::accent);
+    constexpr darksister::PictureCache::Key kLogoKey = 0xD2A60000D2A6ull;
+    if (!pics_.has(kLogoKey)) {   // the application icon, drawn once
+        const auto argb = appIconPixels(128);
+        Image img{128, 128, std::vector<std::uint8_t>(argb.size() * 4)};
+        for (std::size_t i = 0; i < argb.size(); ++i) {
+            img.rgba[i * 4] = static_cast<std::uint8_t>((argb[i] >> 16) & 255); img.rgba[i * 4 + 1] = static_cast<std::uint8_t>((argb[i] >> 8) & 255);
+            img.rgba[i * 4 + 2] = static_cast<std::uint8_t>(argb[i] & 255); img.rgba[i * 4 + 3] = static_cast<std::uint8_t>(argb[i] >> 24);
+        }
+        pics_.put(kLogoKey, std::move(img));
     }
+    if (hits_.hot(BLogo) || mbar_.shown) fill(lg.x - 2 * s, lg.y - 2 * s, lg.w + 4 * s, lg.h + 4 * s, theme::accent.alpha(70), 9 * s);
+    if (const auto reg = pics_.region(kLogoKey)) dl_.image(lg.x, lg.y, lg.w, lg.h, reg->u0, reg->v0, reg->u1, reg->v1);
+    else pill(lg, false, Color::rgb(0x23252b));
 
     // the toolbar: the file that is compiled (a dropdown chip), then one cluster of plain icon buttons; both are pushed right while the menu bar is out
     const float ch = std::round(t.h - 8 * s), cy = t.y + std::round((t.h - ch) / 2);
