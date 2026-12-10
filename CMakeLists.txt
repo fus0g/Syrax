@@ -58,7 +58,8 @@ target_sources(Syrax PRIVATE
   src/app/impl/input.cpp
   src/app/impl/overlays.cpp
   src/app/impl/sidebar_views.cpp
-  src/app/impl/tools.cpp)
+  src/app/impl/tools.cpp
+  src/app/impl/icon.cpp)
 target_link_libraries(Syrax PRIVATE darksister::darksister)
 target_compile_options(Syrax PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_compile_definitions(Syrax PRIVATE SYRAX_VERSION="${PROJECT_VERSION}" SYRAX_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
@@ -101,3 +102,5 @@ endif()
 install(TARGETS Syrax RUNTIME DESTINATION bin)
 install(DIRECTORY third_party/fonts/ DESTINATION share/syrax/fonts)
 install(FILES ${darksister_SOURCE_DIR}/third_party/fonts/materialdesignicons.ttf DESTINATION share/darksister)
+install(FILES assets/syrax.desktop DESTINATION share/applications)
+install(FILES assets/syrax.png DESTINATION share/icons/hicolor/256x256/apps)

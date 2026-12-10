@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Syrax
+GenericName=LaTeX Editor
+Comment=Offline LaTeX editor
+Exec=Syrax %F
+Icon=syrax
+Terminal=false
+Categories=Office;Publishing;TextEditor;Development;
+MimeType=text/x-tex;
+StartupWMClass=syrax
+StartupNotify=true

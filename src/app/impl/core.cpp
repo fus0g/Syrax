@@ -151,9 +151,11 @@ int App::run(const Options& opt) {
     win_.onClose = [this] { requestQuit(); dirty_ = true; };
     win_.onExpose = [this] { ren_.invalidate(); dirty_ = true; };
     win_.onDropFiles = [this](const std::vector<std::string>& files) { for (const auto& f : files) openPath(f); dirty_ = true; };
-    if (auto r = win_.create("Syrax", 1360, 820, {.appId = "syrax"}); !r) { std::println(std::cerr, "syrax: {}", r.error()); return 1; }
+    if (auto r = win_.create("Syrax", 1360, 820, {.appId = "syrax", .iconName = "syrax"}); !r) { std::println(std::cerr, "syrax: {}", r.error()); return 1; }
     win_.setMaximized();   // always start maximized
     scale_ = win_.scale();
+    win_.setIcon(appIconPixels(256), 256);   // compositors with xdg-toplevel-icon
+    installDesktopEntry();                   // the others match the app id to a .desktop file
     wLog_ = win_.width(); hLog_ = win_.height();
     font_.setSizes(14.0f * scale_, 13.0f * scale_);
     ren_.configure({.appName = "Syrax"});
@@ -513,6 +515,16 @@ void App::command(std::string_view c) {
     else if (c == "insert-table") openWizard(DialogKind::Table);
     else if (c == "insert-figure") openWizard(DialogKind::Figure);
     else if (c.starts_with("tool-install:")) toolsDownload(std::string(c.substr(13)));   // test hook: the Download button of the Tools dialog
+    else if (c.starts_with("icon:")) {   // test hook: write the application icon as a PNG
+        const auto argb = appIconPixels(256);
+        std::vector<std::uint8_t> rgba(argb.size() * 4);
+        for (std::size_t i = 0; i < argb.size(); ++i) {
+            const std::uint32_t v = argb[i], a = v >> 24;
+            const auto un = [&](std::uint32_t k) { return static_cast<std::uint8_t>(a ? std::min<std::uint32_t>(255, k * 255 / a) : 0); };
+            rgba[i * 4] = un((v >> 16) & 255); rgba[i * 4 + 1] = un((v >> 8) & 255); rgba[i * 4 + 2] = un(v & 255); rgba[i * 4 + 3] = static_cast<std::uint8_t>(a);
+        }
+        writePng(std::string(c.substr(5)), 256, 256, rgba);
+    }
     else if (c.starts_with("bar:")) {   // test hook: grab a scrollbar at x,y0 and drag it to y1
         float x = 0, y0 = 0, y1 = 0;
         if (std::sscanf(std::string(c.substr(4)).c_str(), "%f:%f:%f", &x, &y0, &y1) == 3) { draw(); pics_.endFrame(); onMove(x, y0); onButton(Button::Left, true); onMove(x, (y0 + y1) / 2); onMove(x, y1); onButton(Button::Left, false); }

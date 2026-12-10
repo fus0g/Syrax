@@ -51,6 +51,8 @@ struct Options {
 
 // The whole program: argument parsing and the run loop (kept out of main.cpp, where the module-aware compiler struggles).
 int run(int argc, char** argv);
+// The application icon: size*size premultiplied ARGB pixels (a peach "S" on a dark tile).
+std::vector<std::uint32_t> appIconPixels(int size);
 
 // What a click on the chrome (buttons, tabs of the panels) means. Recorded with the rectangle in Hits while drawing.
 enum Btn : int {
@@ -124,6 +126,7 @@ private:
     void refreshBib();
     void rebuildDiags();
     void runLint();
+    void installDesktopEntry();   // the launcher entry and icon files (the taskbar icon on GNOME)
     void rebuildOutline();
     void format(std::string_view open, std::string_view close);   // wraps the selection (or an empty pair at the cursor)
     void insertSnippet(std::string_view text);      // text at the cursor; a `{}` marks where the cursor goes
