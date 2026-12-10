@@ -152,6 +152,7 @@ int App::run(const Options& opt) {
     win_.onExpose = [this] { ren_.invalidate(); dirty_ = true; };
     win_.onDropFiles = [this](const std::vector<std::string>& files) { for (const auto& f : files) openPath(f); dirty_ = true; };
     if (auto r = win_.create("Syrax", 1360, 820, {.appId = "syrax"}); !r) { std::println(std::cerr, "syrax: {}", r.error()); return 1; }
+    win_.setMaximized();   // always start maximized
     scale_ = win_.scale();
     wLog_ = win_.width(); hLog_ = win_.height();
     font_.setSizes(14.0f * scale_, 13.0f * scale_);
