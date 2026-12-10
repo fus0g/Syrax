@@ -56,9 +56,21 @@ void App::layout() {
 
     const float headH = std::round(uh + 14 * s);
     L_.sideHead = {L_.side.x, L_.side.y, L_.side.w, headH};
-    const float tabsH = sideView_ == 0 ? headH : 0;   // the Files / Outline / Symbols row belongs to the Files view
+    const float tabsH = sideView_ == 3 ? headH : 0;   // Help | Symbols belong to the Reference view
     L_.sideTabs = {L_.side.x, L_.side.y + headH, L_.side.w, tabsH};
-    L_.sideList = {L_.side.x, L_.side.y + headH + tabsH, L_.side.w, std::max(0.0f, L_.side.h - headH - tabsH)};
+    const Rect sideBody{L_.side.x, L_.side.y + headH + tabsH, L_.side.w, std::max(0.0f, L_.side.h - headH - tabsH)};
+    L_.sideList = sideBody;
+    L_.outline = L_.outlineHead = L_.outlineList = L_.outlineSplit = {};
+    if (sideView_ == 0 && sideBody.h > 220 * s) {   // as in Daemon: the file tree on top, the document outline below it
+        const float oh = std::round(uh + 12 * s);
+        const float bodyH = outlineOpen_ ? std::clamp(std::round(sideBody.h * outlinePct_ / 100), 90 * s, sideBody.h - oh - 120 * s) : 0.0f;
+        const float total = oh + bodyH;
+        L_.outline = {sideBody.x, sideBody.bottom() - total, sideBody.w, total};
+        L_.outlineHead = {L_.outline.x, L_.outline.y, L_.outline.w, oh};
+        L_.outlineList = {L_.outline.x, L_.outline.y + oh, L_.outline.w, bodyH};
+        if (outlineOpen_) L_.outlineSplit = {sideBody.x, L_.outline.y - std::round(4 * s), sideBody.w, std::round(8 * s)};
+        L_.sideList = {sideBody.x, sideBody.y, sideBody.w, sideBody.h - total};
+    }
     L_.pdfHead = {L_.pdf.x, L_.pdf.y, L_.pdf.w, headH};
     L_.pdfBody = {L_.pdf.x, L_.pdf.y + headH, L_.pdf.w, std::max(0.0f, L_.pdf.h - headH)};
     L_.panelHead = {L_.panel.x, L_.panel.y, L_.panel.w, headH};

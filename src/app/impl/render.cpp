@@ -357,7 +357,7 @@ void App::drawActivityBar() {
     struct Item { int id; char32_t glyph; bool active; };
     const bool sideOn = sidebar_;
     const std::array<std::vector<Item>, 2> groups = {{
-        {{BActFiles, 0xF13D2, sideOn && sideView_ == 0}, {BActSearch, 0xF0349, sideOn && sideView_ == 1}, {BActGit, 0xF062C, sideOn && sideView_ == 2}},
+        {{BActFiles, 0xF13D2, sideOn && sideView_ == 0}, {BActSearch, 0xF0349, sideOn && sideView_ == 1}, {BActGit, 0xF062C, sideOn && sideView_ == 2}, {BActRef, 0xF02D7, sideOn && sideView_ == 3}},
         {{BActBuild, 0xF1728, panelShown_ && panelTab_ == 1}, {BActProblems, 0xF002A, panelShown_ && panelTab_ == 0}, {BActPdf, 0xF0226, pdfShown_}},
     }};
     float y = a.y + std::round(6 * s);
@@ -388,6 +388,15 @@ void App::drawSidebar() {
     fill(r, theme::sideBg);
     const Rect head = L_.sideHead;
     fill(head, theme::sideBg);
+    if (sideView_ == 3) {   // Reference: LaTeX help and symbols
+        p.label(head.x + std::round(14 * s), head.y, head.h, "REFERENCE", theme::dim, head.right() - std::round(40 * s));
+        fill(head.x, head.bottom() - 1, head.w, 1, Color::rgb(0xffffff, 12));
+        const auto rects = ui::pillTabs(p, head.x + std::round(10 * s), L_.sideTabs.y, L_.sideTabs.h, {"LaTeX Help", "Symbols"}, refTab_, 14, mx_, my_, theme::text, theme::dim);
+        for (std::size_t i = 0; i < rects.size(); ++i) hits_.add(rects[i], BRefTabHelp + static_cast<int>(i));
+        fill(L_.sideTabs.x, L_.sideTabs.bottom() - 1, L_.sideTabs.w, 1, Color::rgb(0xffffff, 12));
+        if (refTab_ == 0) drawHelp(); else drawSymbols();
+        return;
+    }
     if (sideView_ == 1 || sideView_ == 2) {   // Search / Git: the header names the view; no pill row
         fill(head, theme::sideBg);
         p.label(head.x + std::round(14 * s), head.y, head.h, sideView_ == 1 ? "SEARCH" : "SOURCE CONTROL", theme::dim, head.right() - std::round(40 * s));
@@ -406,7 +415,7 @@ void App::drawSidebar() {
     const int isz = std::max(12, static_cast<int>(std::round(uiH() * 0.95f)));
     const float bs = std::round(head.h - 10 * s);
     float bx = head.right() - std::round(8 * s) - bs;
-    if (tree_.isOpen() && sideTab_ == 0) {
+    if (tree_.isOpen()) {
         for (const auto& [id, glyph] : {std::pair<int, char32_t>{BSideRefresh, mdi2::Refresh}, {BSideNewFolder, mdi2::FolderPlus}, {BSideNewFile, mdi2::FilePlus}}) {
             const Rect b{bx, head.y + (head.h - bs) / 2, bs, bs};
             hits_.add(b, id);
@@ -414,13 +423,7 @@ void App::drawSidebar() {
             bx -= bs + std::round(2 * s);
         }
     }
-    {   // Files | Outline | Symbols
-        const auto rects = ui::pillTabs(p, head.x + std::round(10 * s), L_.sideTabs.y, L_.sideTabs.h, {"Files", "Outline", "Symbols"}, sideTab_, 14, mx_, my_, theme::text, theme::dim);
-        for (std::size_t i = 0; i < rects.size(); ++i) hits_.add(rects[i], BSideTabFiles + static_cast<int>(i));
-    }
-    fill(L_.sideTabs.x, L_.sideTabs.bottom() - 1, L_.sideTabs.w, 1, Color::rgb(0xffffff, 12));
-    if (sideTab_ == 1) { drawOutline(); return; }
-    if (sideTab_ == 2) { drawSymbols(); return; }
+    if (L_.outline.h > 0) drawOutline();
     if (!tree_.isOpen()) {
         const float bw = std::min(r.w - 2 * std::round(16 * s), std::round(200 * s)), bh = std::round(uiH() + 14 * s);
         const float bx0 = r.x + (r.w - bw) / 2;
@@ -472,16 +475,25 @@ void App::drawSidebar() {
 }
 
 void App::drawOutline() {
-    const Rect& r = L_.sideList;
+    const Rect& o = L_.outline;
     const float s = S();
     auto p = painter();
+    fill(o, theme::sideBg);
+    fill(o.x + 10 * s, o.y, o.w - 20 * s, std::max(1.0f, std::round(0.8f * s)), theme::border);
+    const Rect& hd = L_.outlineHead;
+    hits_.add(hd, BOutlineHead);
+    const int cs = std::max(8, static_cast<int>(std::round(uiH() * 0.6f)));
+    icon(hd.x + 14 * s, hd.y + (hd.h - static_cast<float>(cs)) / 2, cs, outlineOpen_ ? mdi::ChevronDown : mdi::ChevronRight, theme::dim);
+    p.label(hd.x + 14 * s + static_cast<float>(cs) + 8 * s, hd.y, hd.h, "OUTLINE", theme::dim, hd.right() - 12 * s);
+    p.labelRight(hd.right() - 14 * s, hd.y, hd.h, std::to_string(outline_.size()), theme::lineNum);
+    if (!outlineOpen_ || L_.outlineList.h <= 0) return;
+    const Rect& r = L_.outlineList;
     TextDocument* d = doc();
     if (outline_.empty()) {
-        p.labelCenter(r.x + r.w / 2, r.y, std::min(r.h, 90 * s), d ? "No sections yet" : "Open a LaTeX file", theme::dim);
-        if (d) p.labelCenter(r.x + r.w / 2, r.y + std::round(26 * s), std::min(r.h, 90 * s), "Use \\section{...} to add one", theme::lineNum);
+        p.label(r.x + std::round(20 * s), r.y + 6 * s, uiH() + 6 * s, d ? "No sections yet - use \\section{...}" : "Open a LaTeX file", theme::lineNum, r.right() - 8 * s);
         return;
     }
-    const float rowH = treeRowH();
+    const float rowH = std::round(uiH() + 9 * s);
     const float maxS = std::max(0.0f, static_cast<float>(outline_.size()) * rowH + 8 * s - r.h);
     outlineScroll_ = std::clamp(outlineScroll_, 0.0f, maxS);
     int active = -1;   // the last entry at or above the cursor
@@ -504,6 +516,79 @@ void App::drawOutline() {
         p.label(x + static_cast<float>(isz) + std::round(6 * s), y, rowH, it.title, static_cast<int>(i) == active ? theme::text : (figure ? theme::dim : theme::text.mix(theme::dim, 0.3f)), row.right() - 6 * s);
     }
     if (maxS > 0) p.scrollbar(ui::scrollThumb(r.right() - 8 * s, 5 * s, r.y, r.h, static_cast<float>(outline_.size()) * rowH, outlineScroll_, maxS, 24 * s));
+}
+
+// The LaTeX reference: a search field over the grouped entries; a click inserts the code at the cursor.
+void App::drawHelp() {
+    const Rect& r = L_.sideList;
+    const float s = S();
+    auto p = painter();
+    const auto& all = help::entries();
+    if (helpFor_ != helpQuery_.text) { helpFor_ = helpQuery_.text; helpResults_ = help::search(helpQuery_.text); helpScroll_ = 0; }
+    const float fh = std::round(uiH() + 12 * s), top = std::round(6 * s) + fh + std::round(8 * s);
+    const float footH = std::round(uiH() + 14 * s);
+    const Rect list{r.x, r.y + top, r.w, std::max(0.0f, r.h - top - footH)};
+    const float rowH = std::round(uiH() * 2 + 14 * s), headH = std::round(uiH() + 12 * s);
+    struct Row { int entry; std::string header; };
+    std::vector<Row> rows;
+    const bool grouped = helpQuery_.text.empty();
+    std::string cat;
+    for (const int i : helpResults_) {
+        const auto& e = all[static_cast<std::size_t>(i)];
+        if (grouped && e.category != cat) { cat = e.category; rows.push_back({-1, cat}); }
+        rows.push_back({i, {}});
+    }
+    float total = 0;
+    for (const auto& rw : rows) total += rw.entry < 0 ? headH : rowH;
+    helpMax_ = std::max(0.0f, total - list.h + 6 * s);
+    helpScroll_ = std::clamp(helpScroll_, 0.0f, helpMax_);
+    std::string hint = rows.empty() ? "No matches - try another word" : "Click an entry to insert it at the cursor";
+    float y = list.y - std::round(helpScroll_);
+    for (const auto& rw : rows) {
+        const float h = rw.entry < 0 ? headH : rowH;
+        if (y + h >= list.y && y <= list.bottom()) {
+            if (rw.entry < 0) {
+                if (y >= list.y - 1) p.label(r.x + std::round(14 * s), y, h, rw.header, theme::lineNum);
+            } else {
+                const auto& e = all[static_cast<std::size_t>(rw.entry)];
+                const Rect row{r.x + std::round(6 * s), y, r.w - std::round(12 * s), h - std::round(2 * s)};
+                const bool vis = y >= list.y && y + h <= list.bottom() + 1;
+                const int id = BHelpRow0 + rw.entry;
+                if (vis) hits_.add(row, id);
+                const bool hot = vis && hits_.hot(id);
+                if (hot) { fill(row, theme::sideHover, 7 * s); std::string c = e.code; hint = e.code; }
+                p.label(row.x + std::round(10 * s), y + std::round(5 * s), uiH(), e.title, hot ? theme::text : theme::text.mix(theme::dim, 0.2f), row.right() - 8 * s);
+                p.label(row.x + std::round(10 * s), y + std::round(7 * s) + uiH(), uiH(), e.description, theme::lineNum, row.right() - 8 * s);
+                if (!grouped) p.labelRight(row.right() - 8 * s, y + std::round(5 * s), uiH(), e.category, theme::lineNum);
+            }
+        }
+        y += h;
+    }
+    if (helpMax_ > 0) p.scrollbar(ui::scrollThumb(r.right() - 9 * s, 5 * s, list.y, list.h, total, helpScroll_, helpMax_, 24 * s));
+    // the search field and the code of the entry under the pointer cover what scrolls beneath them
+    fill(r.x, r.y, r.w, top, theme::sideBg);
+    const Rect field{r.x + 10 * s, r.y + std::round(6 * s), r.w - 20 * s, fh};
+    hits_.add(field, BHelpField);
+    drawField(field, helpQuery_, helpFocus_, "Search LaTeX: bold, table, figure, \\frac ...", 10 * s);
+    fill(r.x, list.bottom(), r.w, footH, theme::sideBg);
+    fill(r.x + 8 * s, list.bottom(), r.w - 16 * s, 1, Color::rgb(0xffffff, 12));
+    for (std::size_t k = 0; (k = hint.find("\xC2\xB6", k)) != std::string::npos;) hint.replace(k, 2, " \xE2\x8F\x8E ");   // ¶ shown as a return mark
+    for (std::size_t k = 0; (k = hint.find("\xE2\x80\xB8", k)) != std::string::npos;) hint.replace(k, 3, "");
+    p.label(r.x + std::round(12 * s), list.bottom(), footH, hint, theme::dim, r.right() - 8 * s);
+}
+
+bool App::helpKey(const KeyEvent& k) {
+    if (k.key == Key::Escape) { helpFocus_ = false; return true; }
+    if (k.key == Key::Enter) { if (!helpResults_.empty()) insertHelp(helpResults_.front()); return true; }
+    if (k.key >= Key::F1) return false;
+    if (k.ctrl && !LineEdit::wants(k)) return false;
+    return helpQuery_.key(k, [this] { return win_.clipboard(); }, [this](const std::string& c) { win_.setClipboard(c); });
+}
+
+void App::insertHelp(int entry) {
+    const auto& all = help::entries();
+    if (entry < 0 || entry >= static_cast<int>(all.size()) || !doc()) { setMessage("Open a LaTeX file to insert code", false, 2); return; }
+    insertSnippet(help::insertion(all[static_cast<std::size_t>(entry)]));
 }
 
 void App::drawSymbols() {

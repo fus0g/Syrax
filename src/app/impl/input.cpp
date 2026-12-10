@@ -76,6 +76,7 @@ void App::onKey(const KeyEvent& k) {
     }
     if (dialog_ != DialogKind::None) { dialogKey(k); return; }
     if (promptKind_ != PromptKind::None && promptKey(k)) return;
+    if (sidebar_ && sideView_ == 3 && refTab_ == 0 && helpFocus_ && helpKey(k)) return;
     if (sidebar_ && sideView_ == 1 && sFocus_ >= 0 && searchKey(k)) return;
     if (sidebar_ && sideView_ == 2 && gitMsgFocus_ && gitMsgKey(k)) return;
     if (shortcut(k)) return;
@@ -207,7 +208,7 @@ void App::onMove(float x, float y) {
     if (menu_.open) { menu_.hover = menu_.itemAt(x, y, S()); updateCursor(); return; }
     hoverTab_ = L_.tabs.contains(x, y) ? bar_.tabAt(x, y) : -1;
     hoverClose_ = hoverTab_ >= 0 && bar_.onClose(hoverTab_, x, y) ? hoverTab_ : -1;
-    treeHover_ = L_.sideList.contains(x, y) && tree_.isOpen() && sideTab_ == 0 ? ui::TreeView{.rowH = treeRowH()}.rowAt(L_.sideList, treeScroll_, x, y, static_cast<int>(tree_.rows().size())) : -1;
+    treeHover_ = L_.sideList.contains(x, y) && tree_.isOpen() && sideView_ == 0 ? ui::TreeView{.rowH = treeRowH()}.rowAt(L_.sideList, treeScroll_, x, y, static_cast<int>(tree_.rows().size())) : -1;
     problemHover_ = -1;
     TextDocument* d = doc();
     switch (drag_) {
@@ -219,6 +220,7 @@ void App::onMove(float x, float y) {
             pdfW_ = std::clamp((x - L_.margin * 1.5f - dragOffX_) / S(), 240.0f, 1600.0f);
             break;
         }
+        case Drag::OutlineSplit: outlinePct_ = std::clamp((L_.side.bottom() - y - dragOffY_) / std::max(1.0f, L_.side.h) * 100, 15.0f, 70.0f); break;
         case Drag::GapPanel: panelH_ = std::clamp((static_cast<float>(physical(hLog_, scale_)) - (L_.status.h) - y - dragOffY_) / S(), 90.0f, 800.0f); break;
         case Drag::PdfPan: {
             view_.scroll -= y - pdfDragY_; view_.scrollX -= x - pdfDragX_;
@@ -281,7 +283,7 @@ void App::onButton(Button b, bool pressed) {
     }
     const auto pr = hits_.press(mx_, my_);
     if (b == Button::Right) {
-        if (L_.sideList.contains(mx_, my_) && tree_.isOpen() && sideTab_ == 0) {
+        if (L_.sideList.contains(mx_, my_) && tree_.isOpen() && sideView_ == 0) {
             const int i = ui::TreeView{.rowH = treeRowH()}.rowAt(L_.sideList, treeScroll_, mx_, my_, static_cast<int>(tree_.rows().size()));
             if (i >= 0) tree_.select(tree_.rows()[static_cast<std::size_t>(i)].node->path.string());
             openTreeMenu(mx_, my_);
@@ -309,6 +311,7 @@ void App::onButton(Button b, bool pressed) {
         return;
     }
     // dividers
+    if (L_.outlineSplit.h > 0 && L_.outlineSplit.contains(mx_, my_)) { drag_ = Drag::OutlineSplit; dragOffY_ = 0; return; }
     if (L_.gapSide.contains(mx_, my_) || (L_.side.w > 0 && std::abs(mx_ - L_.side.x + L_.margin / 2) < 4 * S() && my_ > L_.side.y)) { drag_ = Drag::GapSide; dragOffX_ = 0; return; }
     if (L_.gapPdf.contains(mx_, my_)) { drag_ = Drag::GapPdf; dragOffX_ = 0; return; }
     if (L_.gapPanel.contains(mx_, my_)) { drag_ = Drag::GapPanel; dragOffY_ = 0; return; }
@@ -322,7 +325,7 @@ void App::onButton(Button b, bool pressed) {
     if (L_.side.contains(mx_, my_) && sideView_ == 1) { searchClick(); return; }
     if (L_.side.contains(mx_, my_) && sideView_ == 2) { gitClick(); return; }
     // project tree
-    if (L_.sideList.contains(mx_, my_) && tree_.isOpen() && sideTab_ == 0 && sideView_ == 0) {
+    if (L_.sideList.contains(mx_, my_) && tree_.isOpen() && sideView_ == 0) {
         const auto& rows = tree_.rows();
         const int i = ui::TreeView{.rowH = treeRowH()}.rowAt(L_.sideList, treeScroll_, mx_, my_, static_cast<int>(rows.size()));
         if (i >= 0) {
@@ -355,6 +358,8 @@ void App::onButton(Button b, bool pressed) {
 }
 
 void App::click(int id, bool) {
+    if (id != BHelpField) helpFocus_ = false;
+    if (id >= BHelpRow0 && id < BHelpRow0 + 5000) { insertHelp(id - BHelpRow0); return; }
     if (id >= BSymbol0 && id < BImgRow0) {
         const auto& groups = analysis::symbolGroups();
         const auto& syms = groups[static_cast<std::size_t>(std::clamp(symGroup_, 0, static_cast<int>(groups.size()) - 1))].symbols;
@@ -393,7 +398,7 @@ void App::click(int id, bool) {
     }
     switch (id) {
         case BLogo: mbarToggle(); break;
-        case BActFiles: case BActSearch: case BActGit: {
+        case BActFiles: case BActSearch: case BActGit: case BActRef: {
             const int v = id - BActFiles;
             if (sidebar_ && sideView_ == v) { sidebar_ = false; sFocus_ = -1; gitMsgFocus_ = false; }
             else if (v == 1) openSearch(false);
@@ -406,9 +411,10 @@ void App::click(int id, bool) {
             break;
         }
         case BActPdf: pdfShown_ = !pdfShown_; break;
-        case BSideTabFiles: sideTab_ = 0; break;
-        case BSideTabOutline: sideTab_ = 1; break;
-        case BSideTabSymbols: sideTab_ = 2; break;
+        case BRefTabHelp: refTab_ = 0; break;
+        case BRefTabSymbols: refTab_ = 1; break;
+        case BHelpField: helpFocus_ = true; fieldPress(helpQuery_, L_.sideList.x + 20 * S()); break;
+        case BOutlineHead: outlineOpen_ = !outlineOpen_; break;
         case BMenuFile: case BMenuView: case BMenuInsert: case BMenuTools: case BMenuEdit: case BMenuHelp: {
             if (menu_.open && menuKind_ == id) { menu_.open = false; mbar_.active = -1; break; }
             mbarOpen(mbarIndex(id));
@@ -459,7 +465,8 @@ void App::onScroll(float dxPx, float dyPx, int stepsX, int stepsY) {
     }
     if (L_.sideList.contains(mx_, my_) && sideView_ == 1) { sScroll_ = std::max(0.0f, sScroll_ + dy); return; }
     if (L_.sideList.contains(mx_, my_) && sideView_ == 2) { gitScroll_ = std::max(0.0f, gitScroll_ + dy); return; }
-    if (L_.sideList.contains(mx_, my_)) { float& sc = sideTab_ == 0 ? treeScroll_ : sideTab_ == 1 ? outlineScroll_ : symScroll_; sc = std::max(0.0f, sc + dy); return; }
+    if (L_.outlineList.contains(mx_, my_)) { outlineScroll_ = std::max(0.0f, outlineScroll_ + dy); return; }
+    if (L_.sideList.contains(mx_, my_)) { float& sc = sideView_ == 0 ? treeScroll_ : refTab_ == 0 ? helpScroll_ : symScroll_; sc = std::max(0.0f, sc + dy); return; }
     if (L_.pdfBody.contains(mx_, my_) && pages_.isOpen()) {
         if (win_.ctrlDown()) view_.zoomBy(dy < 0 ? 1.1f : 1 / 1.1f, mx_, my_);
         else { view_.scroll += dy; view_.scrollX += dx; view_.clamp(); }

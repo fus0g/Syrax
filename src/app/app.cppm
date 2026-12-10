@@ -35,6 +35,7 @@ import darksister.vulkan;
 import darksister.wayland;
 import darksister.widgets;
 import syrax.analysis;
+import syrax.latexhelp;
 import syrax.compiler;
 import syrax.tex;
 import syrax.theme;
@@ -58,13 +59,14 @@ enum Btn : int {
     BTabProblems, BTabLog, BPanelHide, BPanelShow, BSideNewFile, BSideNewFolder, BSideRefresh, BSideHide,
     BPromptClose, BFindNext, BFindPrev, BFindCase, BReplaceOne, BReplaceAll,
     BOpenFolder, BOpenFile, BNewDoc, BTemplates, BReveal,
-    BSideTabFiles, BSideTabOutline, BSideTabSymbols, BMenuInsert, BMenuTools, BMenuEdit, BMenuHelp,
-    BAct0 = 59100, BActFiles = BAct0, BActSearch, BActGit, BActBuild, BActProblems, BActPdf,
+    BRefTabHelp, BRefTabSymbols, BHelpField, BOutlineHead, BMenuInsert, BMenuTools, BMenuEdit, BMenuHelp,
+    BAct0 = 59100, BActFiles = BAct0, BActSearch, BActGit, BActRef, BActBuild, BActProblems, BActPdf,
     BToolsDl0 = 59200, BToolsPkg0 = 59260, BToolsRecheck = 59230, BToolsCopy, BToolsMute,
     BToolCompile, BToolStop, BToolSync, BToolAuto, BToolMain,
     BDlgOk, BDlgCancel, BDlgDiscard, BDlgField, BDlgF0 = 900, BDlgChk0 = 950,   // wizard fields and check boxes: + i
     BDlgRow0 = 1000,   // template rows: BDlgRow0 + i
     BOutlineRow0 = 20000, BSymGroup0 = 29000, BSymbol0 = 30000, BImgRow0 = 40000, BDlgRecent0 = 70000, BDlgRecentDel0 = 70200, BDlgProjTab0 = 70400, BPdfFind = 59001,
+    BHelpRow0 = 300000,
     BProblemRow0 = 100000,                                          // problem rows: BProblemRow0 + i
 };
 
@@ -294,7 +296,7 @@ private:
 
     // geometry and chrome
     struct Layout {
-        Rect title, status, side, sideHead, sideTabs, sideList, island, tabs, editor, minimap, pdf, pdfHead, pdfBody, panel, panelHead, panelBody, prompt, activity;
+        Rect title, status, side, sideHead, sideTabs, sideList, island, tabs, editor, minimap, pdf, pdfHead, pdfBody, panel, panelHead, panelBody, prompt, activity, outline, outlineHead, outlineList, outlineSplit;
         Rect gapSide, gapPdf, gapPanel;       // the strips that resize the islands when dragged
         float gutterW = 0, textX = 0, textW = 0, rowH = 26, radius = 12, margin = 5;
         bool csd = false;
@@ -306,7 +308,7 @@ private:
     float treeScroll_ = 0;
     int treeHover_ = -1;
     float mx_ = 0, my_ = 0;
-    enum class Drag { None, Select, Minimap, Scrollbar, GapSide, GapPdf, GapPanel, PdfPan, PdfScrollbar, Panel, TreeBar } drag_ = Drag::None;
+    enum class Drag { None, OutlineSplit, Select, Minimap, Scrollbar, GapSide, GapPdf, GapPanel, PdfPan, PdfScrollbar, Panel, TreeBar } drag_ = Drag::None;
     float dragOffX_ = 0, dragOffY_ = 0;
     float panelScroll_ = 0;
     int problemHover_ = -1;
@@ -354,7 +356,17 @@ private:
     int pdfFindCur_ = -1;
 
     // sidebar sections, analysis
-    int sideTab_ = 0;                                     // 0 files, 1 outline, 2 symbols
+    int refTab_ = 0;                                      // the Reference view: 0 LaTeX help, 1 symbols
+    bool outlineOpen_ = true;                             // the outline under the file tree
+    float outlinePct_ = 40;                               // its share of the sidebar height
+    darksister::LineEdit helpQuery_;
+    bool helpFocus_ = false;
+    float helpScroll_ = 0, helpMax_ = 0;
+    std::vector<int> helpResults_;
+    std::string helpFor_ = "\x01";
+    void drawHelp();
+    bool helpKey(const darksister::KeyEvent& k);
+    void insertHelp(int entry);
     int sideView_ = 0;                                    // the right-hand island: 0 files (with outline, symbols), 1 search, 2 git
 
     // ---- background work: a job runs on a worker thread and returns what to apply on the main thread

@@ -518,9 +518,11 @@ void App::command(std::string_view c) {
     else if (c == "check") { runLint(); panelShown_ = true; panelTab_ = 0; setMessage(lintDiags_.empty() ? "No problems found in this file" : std::format("{} problem{} found", lintDiags_.size(), lintDiags_.size() == 1 ? "" : "s"), !lintDiags_.empty()); }
     else if (c == "export-zip") exportZip();
     else if (c == "clean-aux") cleanAux();
-    else if (c == "side-files") { sidebar_ = true; sideTab_ = 0; }
-    else if (c == "side-outline") { sidebar_ = true; sideView_ = 0; sideTab_ = 1; }
-    else if (c == "side-symbols") { sidebar_ = true; sideView_ = 0; sideTab_ = 2; }
+    else if (c == "side-files") { sidebar_ = true; sideView_ = 0; }
+    else if (c == "side-outline") { sidebar_ = true; sideView_ = 0; outlineOpen_ = true; }
+    else if (c == "side-symbols") { sidebar_ = true; sideView_ = 3; refTab_ = 1; }
+    else if (c == "side-help") { sidebar_ = true; sideView_ = 3; refTab_ = 0; helpFocus_ = true; }
+    else if (c.starts_with("help:")) { sidebar_ = true; sideView_ = 3; refTab_ = 0; helpQuery_.text = std::string(c.substr(5)); helpQuery_.cur = helpQuery_.text.size(); }
     else if (c == "font-bigger" || c == "font-smaller" || c == "font-reset") {
         codePx_ = c == "font-reset" ? 14.0f : std::clamp(codePx_ + (c == "font-bigger" ? 1.0f : -1.0f), 9.0f, 32.0f);
         font_.setSizes(codePx_ * scale_, 13.0f * scale_);

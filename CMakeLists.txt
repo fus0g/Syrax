@@ -44,6 +44,7 @@ target_sources(Syrax PRIVATE FILE_SET CXX_MODULES BASE_DIRS ${CMAKE_CURRENT_SOUR
   src/app/theme.cppm
   src/app/tex.cppm
   src/app/analysis.cppm
+  src/app/latexhelp.cppm
   src/app/compiler.cppm
   src/app/app.cppm)
 target_sources(Syrax PRIVATE
