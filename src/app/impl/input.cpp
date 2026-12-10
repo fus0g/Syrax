@@ -275,14 +275,14 @@ void App::onButton(Button b, bool pressed) {
         if (mbarIndex(hit) >= 0) return;   // clicking the button that opened it closes it
     }
     if (dialog_ != DialogKind::None) {
-        if (b == Button::Left && pressBar()) return;
-    const auto pr = hits_.press(mx_, my_);
+        const auto pr = hits_.press(mx_, my_);
         if (b == Button::Left) dialogClick(pr.id, pr.doubleClick);
         return;
     }
     if (b == Button::Left) {
         if (const Edge e = edgeAt(mx_, my_); e != Edge::None) { win_.startResize(e); return; }
     }
+    if (b == Button::Left && pressBar()) return;
     const auto pr = hits_.press(mx_, my_);
     if (b == Button::Right) {
         if (L_.sideList.contains(mx_, my_) && tree_.isOpen() && sideView_ == 0) {

@@ -514,7 +514,7 @@ void App::command(std::string_view c) {
     else if (c.starts_with("tool-install:")) toolsDownload(std::string(c.substr(13)));   // test hook: the Download button of the Tools dialog
     else if (c.starts_with("bar:")) {   // test hook: grab a scrollbar at x,y0 and drag it to y1
         float x = 0, y0 = 0, y1 = 0;
-        if (std::sscanf(std::string(c.substr(4)).c_str(), "%f:%f:%f", &x, &y0, &y1) == 3) { mx_ = x; my_ = y0; draw(); pics_.endFrame(); if (pressBar()) { dragBar(y1); drag_ = Drag::None; } }
+        if (std::sscanf(std::string(c.substr(4)).c_str(), "%f:%f:%f", &x, &y0, &y1) == 3) { draw(); pics_.endFrame(); onMove(x, y0); onButton(Button::Left, true); onMove(x, (y0 + y1) / 2); onMove(x, y1); onButton(Button::Left, false); }
     }
     else if (c.starts_with("tool-pkg:")) toolsInstallPackages(std::string(c.substr(9)));   // test hook: the Install button
     else if (c == "tools") { toolsCheck(false); openDialog(DialogKind::Tools); }
