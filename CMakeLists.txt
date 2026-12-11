@@ -138,4 +138,4 @@ install(FILES ${darksister_SOURCE_DIR}/third_party/fonts/LICENSE-materialdesigni
 install(FILES ${darksister_SOURCE_DIR}/third_party/fonts/materialdesignicons.ttf DESTINATION share/darksister)
 install(FILES assets/syrax.desktop DESTINATION share/applications)
 install(FILES assets/syrax.png DESTINATION share/icons/hicolor/256x256/apps)
-install(FILES LICENSE THIRD_PARTY_NOTICES.md DESTINATION share/doc/syrax)
+
