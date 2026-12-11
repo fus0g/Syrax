@@ -265,8 +265,8 @@ make_snap() {
   cat > "$w/meta/snap.yaml" <<EOF
 name: syrax
 version: '$VERSION'
-summary: $DESCRIPTION
-description: $LONGDESC
+summary: '$DESCRIPTION'
+description: '$LONGDESC'
 base: core24
 grade: stable
 confinement: classic
