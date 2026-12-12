@@ -125,6 +125,8 @@ void App::draw() {
     drawStatus();
     drawToolbarTip();
     drawCompletion();
+    drawUpdateToast();
+    drawUpdatePanel();
     drawMenu();
     drawDialog();
     if (L_.csd && !win_.maximized() && !win_.fullscreen()) {   // a hairline around the window
@@ -996,13 +998,9 @@ void App::drawStatus() {
     const float s = S();
     carve(r);
     auto p = painter();
-    ui::StatusRow row(p, r, r.w - std::round(16 * s), std::round(18 * s));
+    const float chipW = drawUpdateChip(r);
+    ui::StatusRow row(p, r, r.w - std::round(16 * s) - chipW, std::round(18 * s));
     float leftEnd = r.x + std::round(16 * s);
-    if (upRel_ && (upState_ == UpState::Available || upState_ == UpState::Done || upState_ == UpState::Failed || upState_ == UpState::Downloading || upState_ == UpState::Installing)) {   // an update waits
-        const float before = row.x;
-        row.text(upState_ == UpState::Done ? "Restart to update" : upState_ == UpState::Downloading || upState_ == UpState::Installing ? "Updating..." : "Update " + upRel_->version, theme::accent);
-        hits_.add({row.x, r.y, before - row.x, r.h}, BUpdateChip);
-    }
     Tab* t = cur();
     if (t && t->doc) {
         TextDocument& d = *t->doc;

@@ -65,6 +65,8 @@ bool App::shortcut(const KeyEvent& k) {
 }
 
 void App::onKey(const KeyEvent& k) {
+    lastKeyAt_ = Clock::now();
+    if (dialog_ == DialogKind::None && !menu_.open && updateKey(k)) return;
     caretOn_ = true;
     blinkAt_ = Clock::now();
     if (mbar_.shown && k.key == Key::Escape) { mbarHide(); return; }
@@ -192,6 +194,7 @@ void App::updateCursor() {
             else if (L_.pdfBody.contains(mx_, my_) && pages_.isOpen())
                 c = pdfTool_ != PdfTool::Pointer || drag_ == Drag::PdfSelect || pdfWordUnder(mx_, my_) >= 0 ? Cursor::Text : Cursor::Hand;
     }
+    if (dialog_ == DialogKind::None && !menu_.open && updateHot(mx_, my_)) c = Cursor::Hand;
     win_.setCursor(c);
 }
 
@@ -269,6 +272,8 @@ void App::onButton(Button b, bool pressed) {
         drag_ = Drag::None;
         return;
     }
+    lastKeyAt_ = Clock::now();
+    if (!menu_.open && dialog_ == DialogKind::None && updatePress(b)) return;
     // a menu swallows the press that is not on it
     if (menu_.open) {
         const int i = menu_.itemAt(mx_, my_, S());
@@ -415,7 +420,6 @@ void App::click(int id, bool) {
             break;
         }
         case BActPdf: pdfShown_ = !pdfShown_; break;
-        case BUpdateChip: openDialog(DialogKind::Update); break;
         case BRefTabHelp: refTab_ = 0; break;
         case BRefTabSymbols: refTab_ = 1; break;
         case BHelpField: helpFocus_ = true; fieldPress(helpQuery_, L_.sideList.x + 20 * S()); break;

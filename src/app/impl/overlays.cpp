@@ -52,7 +52,7 @@ void App::openMenu(int which, const Rect& anchor) {
                        item("Find...", MFindMenu, "Ctrl+F", hasText), item("Replace...", MReplaceMenu, "Ctrl+H", hasText), item("Find in Files...", MFindFiles, "Ctrl+Shift+F"), item("Go to Line...", MGotoMenu, "Ctrl+G", hasText), sep(),
                        item("Toggle Comment", MComment, "Ctrl+/", hasText)};
     } else if (which == BMenuHelp) {
-        menu_.items = {item("Keyboard Shortcuts", MShortcuts, "F1"), sep(), item("Check for Updates...", MUpdates), item("About Syrax", MAbout)};
+        menu_.items = {item("Keyboard Shortcuts", MShortcuts, "F1"), sep(), item("Check for Updates...", MUpdates), item(checkUpdates_ ? "Check on Start: on" : "Check on Start: off", MUpdatesAuto), item("About Syrax", MAbout)};
     } else if (which == BMenuInsert) {
         menu_.items = {item("Bold", MBold, "Ctrl+B", hasText), item("Italic", MItalic, "Ctrl+I", hasText), item("Underline", MUnderline, "Ctrl+U", hasText), item("Emphasis", MEmph, "Ctrl+E", hasText), item("Monospace", MMono, "", hasText), sep(),
                        item("Inline Math  $...$", MMathInline, "Ctrl+M", hasText), item("Display Math  \\[...\\]", MMathDisplay, "Ctrl+Shift+M", hasText), sep(),
@@ -193,6 +193,7 @@ void App::menuCommand(int id) {
         case MWordCount: command("wordcount"); break;
         case MTools: command("tools"); break;
         case MUpdates: command("updates"); break;
+        case MUpdatesAuto: command("updates-auto"); break;
         case MCheck: command("check"); break;
         case MZip: command("export-zip"); break;
         case MClean: command("clean-aux"); break;
@@ -527,7 +528,7 @@ bool App::dialogKey(const KeyEvent& k) {
         return true;
     }
     if (dialog_ == DialogKind::Confirm) {
-        if (k.key == Key::Escape) { closeDialog(); return true; }
+        if (k.key == Key::Escape) { restartAfterQuit_ = false; closeDialog(); return true; }
         if (k.key == Key::Enter) { runPending(true); return true; }
         if (k.key == Key::Char && !k.ctrl && !k.alt && k.ch == 'd' && pending_.kind != PendingAction::Kind::Delete) { runPending(false); return true; }
         return true;
@@ -568,11 +569,10 @@ void App::dialogClick(int id, bool dbl) {
             else if (id == BDlgCancel || id == -1) closeDialog();
             break;
         case DialogKind::Tools: toolsClick(id); break;
-        case DialogKind::Update: updatesClick(id); break;
         case DialogKind::Confirm:
             if (id == BDlgOk) runPending(true);
             else if (id == BDlgDiscard) runPending(false);
-            else if (id == BDlgCancel) closeDialog();
+            else if (id == BDlgCancel) { restartAfterQuit_ = false; closeDialog(); }
             break;
         default:
             if (id == BDlgOk || id == -1) closeDialog();
@@ -679,7 +679,6 @@ void App::drawDialog() {
         return;
     }
     if (dialog_ == DialogKind::Tools) { drawToolsDialog(area); return; }
-    if (dialog_ == DialogKind::Update) { drawUpdateDialog(area); return; }
     if (dialog_ == DialogKind::Projects) { drawProjects(ui::modalPanel(hits_, area, s, 840, 500)); return; }
     if (dialog_ == DialogKind::Table || dialog_ == DialogKind::Figure || dialog_ == DialogKind::WordCount) {
         const bool table = dialog_ == DialogKind::Table, figure = dialog_ == DialogKind::Figure;

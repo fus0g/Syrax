@@ -64,7 +64,7 @@ std::vector<std::uint32_t> appIconPixels(int size);
 enum MenuId : int {
     MNewFile = 1, MNewDoc, MTemplates, MOpenFolder, MOpenFile, MSave, MSaveAs, MSaveAll, MCloseTab, MCloseAll, MCloseProject, MQuit,
     MSidebar, MPdf, MProblems, MLog, MFind, MReplace, MGoto, MZoomIn, MZoomOut, MZoomReset, MSetMain, MShortcuts, MCompile, MSync,
-    MUndo, MRedo, MFindMenu, MReplaceMenu, MGotoMenu, MComment, MProjects, MAutosave, MAutosaveEvery, MAbout, MBold, MItalic, MUnderline, MEmph, MMono, MMathInline, MMathDisplay, MItemize, MEnumerate, MTable, MFigure, MSymbols, MOutline, MUpdates,
+    MUndo, MRedo, MFindMenu, MReplaceMenu, MGotoMenu, MComment, MProjects, MAutosave, MAutosaveEvery, MAbout, MBold, MItalic, MUnderline, MEmph, MMono, MMathInline, MMathDisplay, MItemize, MEnumerate, MTable, MFigure, MSymbols, MOutline, MUpdates, MUpdatesAuto,
     MTools, MWordCount, MCheck, MZip, MClean, MSpell, MSpellLang, MFindFiles, MPdfFind, MCut, MCopy, MPaste, MSelectAll, MAddDict, MIgnore, MSuggest0 = 500,   // 500-519 are spelling suggestions
     MTreeNewFile = 600, MTreeNewFolder, MTreeRename, MTreeDelete, MTreeMain, MTreeRefresh, MTreeOpen,
     MPdfCopy = 700, MPdfHighlight, MPdfUnderline, MPdfStrike, MPdfEditNote, MPdfRemove, MPdfNoteHere, MPdfSource, MPdfSelectPage, MPdfUndo, MPdfGotoPage,
@@ -83,7 +83,6 @@ enum Btn : int {
     BOpenFolder, BOpenFile, BNewDoc, BTemplates, BReveal,
     BRefTabHelp, BRefTabSymbols, BHelpField, BOutlineHead, BMenuInsert, BMenuTools, BMenuEdit, BMenuHelp,
     BAct0 = 59100, BActFiles = BAct0, BActSearch, BActGit, BActRef, BActBuild, BActProblems, BActPdf,
-    BUpdateChip = 59300, BUpdInstall, BUpdRestart, BUpdSkip, BUpdRetry, BUpdPage, BUpdCopy, BUpdAuto,
     BPdfTool0 = 59400, BPdfColor0 = 59410, BPdfList = 59420, BPdfExport, BPdfPage,
     BToolsDl0 = 59200, BToolsPkg0 = 59260, BToolsRecheck = 59230, BToolsCopy, BToolsMute,
     BToolCompile, BToolStop, BToolSync, BToolAuto, BToolMain,
@@ -106,8 +105,10 @@ struct Tab {
     bool modified() const { return doc && doc->modified(); }
 };
 
+// Where the update notification is (impl/updates.cpp).
+enum class UpdateStage { Off, Checking, UpToDate, Failed, Available, Downloading, Installing, Terminal, Done };
 enum class PromptKind { None, Find, Replace, GotoLine, NewFile, NewFolder, Rename, PdfFind, PdfNote, PdfGoto };
-enum class DialogKind { None, Templates, Confirm, Message, Shortcuts, Table, Figure, WordCount, Projects, Tools, Update };
+enum class DialogKind { None, Templates, Confirm, Message, Shortcuts, Table, Figure, WordCount, Projects, Tools };
 
 // What the confirm dialog will do once the user decides.
 struct PendingAction {
@@ -459,22 +460,52 @@ private:
     void toolsDownload(const std::string& id);
     void toolsInstallPackages(const std::string& id);
 
-    // ---- updates (impl/updates.cpp)
-    enum class UpState { Idle, Checking, Available, Downloading, Installing, Done, Failed };
-    UpState upState_ = UpState::Idle;
-    darksister::update::Install upInst_;
-    std::optional<darksister::update::Release> upRel_;
-    std::string upError_, upCommand_, upSkipped_, upToastFor_;
-    bool upUpToDate_ = false;
-    bool checkUpdates_ = true;
-    Clock::time_point upNext_ = Clock::now() + std::chrono::seconds(15);
-    std::shared_ptr<darksister::toolchain::Progress> upProg_;
-    void updatesTick(Clock::time_point now);
-    void updatesCheck(bool manual);
-    void updatesInstall();
-    void updatesRestart();
-    void updatesClick(int id);
-    void drawUpdateDialog(const Rect& area);
+    // ---- update notification (impl/updates.cpp): a chip in the status bar, a toast once per version, a panel with the details
+    struct UpdateJob { darksister::toolchain::Progress prog; std::atomic<int> step{0}; std::atomic<bool> cancel{false}; };   // shared with the worker
+    struct UpdateUi {
+        UpdateStage stage = UpdateStage::Off;
+        darksister::update::Install inst;
+        darksister::update::Release rel;
+        std::string current, latest, format, distro, asset, page, command, error, log;
+        std::vector<std::string> notes;
+        float progress = 0;
+        int step = 0;
+        bool demo = false, live = false, user = false, checking = false, haveRel = false, manual = false, root = false, startAfterCheck = false;
+        bool toastOpen = false, toastDone = false, panelOpen = false, hoverToast = false;
+        Clock::time_point checkAt{}, appearAfter{}, toastAt{}, toastDeadline{}, panelAt{}, stageAt{};
+        std::shared_ptr<UpdateJob> job;
+        Rect chip, toast, toastUpdate, toastLater, toastMore, toastClose;
+        Rect panel, panelUpdate, panelSkip, panelClose, panelRestart, panelLater;
+    };
+    UpdateUi upd_;
+    bool checkUpdates_ = true, updNotice_ = false, restartAfterQuit_ = false;
+    std::string upSkipped_, updLatest_, updToasted_, restartProgram_;
+    Clock::time_point lastKeyAt_{};
+    void updateInit();
+    void updateDemoInit();
+    void updateCheck(bool user);
+    void updateChecked(const darksister::update::Check& c);
+    void updateApplied(const darksister::update::Applied& a);
+    void updateFailed(const std::string& why);
+    void updateSkip();
+    void updateStart();
+    void updateCancel();
+    void updateRestart();
+    void updateTick(Clock::time_point now);
+    float updateAnim(Clock::time_point since, float seconds) const;
+    float drawUpdateChip(const Rect& status);   // returns the width it takes at the right end of the status bar
+    void drawUpdateToast();
+    void drawUpdatePanel();
+    void updateCard(const Rect& r);
+    void updatePill(const Rect& r, std::string_view label, bool primary, char32_t icon = 0);
+    void updateLink(const Rect& r, std::string_view label, bool right);
+    float updText(float x, float y, float h, std::string_view text, darksister::Color c, float maxX = 1e9f);
+    void updTextR(float right, float y, float h, std::string_view text, darksister::Color c);
+    void updTextC(float cx, float y, float h, std::string_view text, darksister::Color c);
+    bool updatePress(darksister::Button b);
+    bool updateKey(const darksister::KeyEvent& k);
+    bool updateHot(float x, float y) const;   // the pointer is on the update UI
+    void restartIfAsked();
     void drawToolsDialog(const Rect& area);
     void toolsClick(int id);
     static void configureTools();

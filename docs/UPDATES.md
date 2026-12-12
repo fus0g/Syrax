@@ -5,16 +5,22 @@ click. Code: `darksister.update` in the framework (decisions and commands, no UI
 `--check-update`, `--update`).
 
 ## What you see
-1. a **chip** at the right end of the status bar while an update waits ("Update 2.1.0"; "Updating..." while it installs; "Restart to update" afterwards);
-2. a **message** in the status bar, once per version, when the check finds a newer release;
-3. a **dialog** (click the chip, or Help > Check for Updates...): what is new, how it will be installed, progress (Download, Verify, Install), restart.
-`Skip this version` hides it until a newer one appears. The dialog's "Check for updates automatically" box turns the check off;
-`SYRAX_NO_UPDATE_CHECK=1` does too.
+From quiet to loud (ported from Daemon):
+1. a **chip** at the right end of the status bar while an update waits (the version, then "Updating", then "Restart"). A version found
+   earlier is shown from the first second, without the network;
+2. a **toast** above the status bar, once per version (also across restarts), only after 4 s without typing or clicking; it leaves
+   after 14 s (hovering keeps it). Buttons: Update, What's new;
+3. a **panel** (click the chip, "What's new", or Help > Check for Updates...): what is new, how it will be installed, progress
+   (Download, Verify, Install) with Cancel while downloading, Try again and Copy details after a failure, Restart now.
+
+`Skip this version` hides it until a newer one appears. Help > "Check on Start" turns the check off; `SYRAX_NO_UPDATE_CHECK=1` does
+too. "Restart now" asks about unsaved files, closes, and starts the new version; the project and open files come back.
+`SYRAX_DEMO_UPDATE=panel|toast|chip|progress|installing|done|terminal|failed|checking|uptodate|manual` shows the design with made-up data.
 
 ## The check
-15 seconds after start-up and then every 6 hours Syrax asks `https://api.github.com/repos/fus0g/syrax/releases/latest` with a generic
-user agent (`syrax/<version>`). Only stable releases count. The skipped version and the on/off switch are kept in `settings.txt`;
-nothing is sent anywhere. Development builds ("source build") do not check by themselves.
+On every start, 15 seconds in (6 when an update is already known), while the window has the keyboard, Syrax asks
+`https://api.github.com/repos/fus0g/syrax/releases/latest` with a generic user agent (`syrax/<version>`). Only stable releases count.
+The result and the skipped version are kept in `settings.txt`; nothing is sent anywhere. Development builds do not check by themselves.
 
 ## How it knows how it was installed
 Every package carries `share/syrax/INSTALL_FORMAT` (written by `tools/package.sh`): deb, rpm, arch, slackware, void, tar, run,
@@ -39,7 +45,7 @@ installed in a toolbox or distrobox is updated with that container's package man
 | Nix, Guix, Gentoo, Solus, container, source | - | Syrax only tells you; "Open release page" | - |
 
 Passwords: the system's graphical prompt (`pkexec`, polkit). Without `pkexec` the same command is typed into a terminal, where
-you enter your password yourself; Syrax never sees it. The dialog then shows the command with a Copy button. After installing: "Restart now" saves, quits and starts the new version; the project and open files come back.
+you enter your password yourself; Syrax never sees it. The panel then shows the command with a Copy button. After installing: "Restart now" saves, quits and starts the new version; the project and open files come back.
 
 ## Safety
 - Downloads come only from `https://github.com/fus0g/syrax/`; the file name must be the one `tools/package.sh` produces for the

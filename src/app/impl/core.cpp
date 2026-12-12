@@ -62,6 +62,9 @@ void App::loadSettings() {
         else if (k == "spellLang") spellLang_ = v;
         else if (k == "updates") checkUpdates_ = v != "0";
         else if (k == "updSkip") upSkipped_ = v;
+        else if (k == "updLatest") updLatest_ = v;
+        else if (k == "updToasted") updToasted_ = v;
+        else if (k == "updNotice") updNotice_ = v != "0";
     }
 }
 
@@ -74,7 +77,7 @@ void App::saveSettings() const {
     for (const auto& r : recentFiles_) recents += "recentFile=" + r + "\n";
     for (const auto& t : tabs_) if (!t->path.empty()) recents += "tab=" + t->path + "\n";
     recents += std::format("curTab={}\n", std::max(0, static_cast<int>(std::ranges::count_if(tabs_ | std::views::take(std::max(0, cur_)), [](const auto& t) { return !t->path.empty(); }))));
-    writeFile(p, recents + std::format("toolReminders={}\nupdates={}\nupdSkip={}\n", toolReminders_ ? 1 : 0, checkUpdates_ ? 1 : 0, upSkipped_) + std::format("autosave={}\nautosaveSec={}\n", autosave_ ? 1 : 0, autosaveSec_) + std::format("auto={}\nsidebar={}\npdf={}\nsideW={:.0f}\npdfW={:.0f}\npanelH={:.0f}\nfolder={}\nspell={}\nspellLang={}\n", autoCompile_ ? 1 : 0, sidebar_ ? 1 : 0, pdfShown_ ? 1 : 0, sideW_,
+    writeFile(p, recents + std::format("toolReminders={}\nupdates={}\nupdSkip={}\nupdLatest={}\nupdToasted={}\nupdNotice={}\n", toolReminders_ ? 1 : 0, checkUpdates_ ? 1 : 0, upSkipped_, updLatest_, updToasted_, updNotice_ ? 1 : 0) + std::format("autosave={}\nautosaveSec={}\n", autosave_ ? 1 : 0, autosaveSec_) + std::format("auto={}\nsidebar={}\npdf={}\nsideW={:.0f}\npdfW={:.0f}\npanelH={:.0f}\nfolder={}\nspell={}\nspellLang={}\n", autoCompile_ ? 1 : 0, sidebar_ ? 1 : 0, pdfShown_ ? 1 : 0, sideW_,
                              pdfW_, panelH_, lastRoot_, spellOn_ ? 1 : 0, spellLang_));
 }
 
@@ -86,6 +89,7 @@ void App::startSpell() {
 }
 
 void App::setup(const Options& opt) {
+    updateInit();
     const std::string remembered = root_;
     root_.clear();
     bool any = false;
@@ -173,7 +177,7 @@ int App::run(const Options& opt) {
     setup(opt);
 
     auto last = Clock::now();
-    while (running_ && win_.pump(dirty_ ? 0 : (compiling_ || pages_.busy() || fileDialog_.active() || !jobs_.empty() || sPending_ || spellWait_ ? 30 : 250))) {
+    while (running_ && win_.pump(dirty_ ? 0 : (compiling_ || pages_.busy() || fileDialog_.active() || !jobs_.empty() || sPending_ || spellWait_ || upd_.job || upd_.stage == UpdateStage::Checking || (upd_.toastOpen && Clock::now() - upd_.toastAt < std::chrono::milliseconds(400)) ? 30 : 250))) {
         const auto now = Clock::now();
         const float dt = std::chrono::duration<float>(now - last).count();
         last = now;
@@ -186,12 +190,13 @@ int App::run(const Options& opt) {
         ++frames_;
     }
     saveSettings();
+    restartIfAsked();
     return 0;
 }
 
 bool App::update(Clock::time_point now, float dt) {
     bool animating = false;
-    updatesTick(now);
+    updateTick(now);
     if (const auto g = spell_.generation(); g != spellGen_) { spellGen_ = g; dirty_ = true; }
     if (focused_ && now - blinkAt_ > std::chrono::milliseconds(530)) { caretOn_ = !caretOn_; blinkAt_ = now; dirty_ = true; }
     if (!message_.empty() && now > msgUntil_) { message_.clear(); dirty_ = true; }
@@ -598,7 +603,8 @@ void App::command(std::string_view c) {
         if (std::sscanf(std::string(c.substr(4)).c_str(), "%f:%f:%f", &x, &y0, &y1) == 3) { draw(); pics_.endFrame(); onMove(x, y0); onButton(Button::Left, true); onMove(x, (y0 + y1) / 2); onMove(x, y1); onButton(Button::Left, false); }
     }
     else if (c.starts_with("tool-pkg:")) toolsInstallPackages(std::string(c.substr(9)));   // test hook: the Install button
-    else if (c == "updates") updatesCheck(true);
+    else if (c == "updates") updateCheck(true);
+    else if (c == "updates-auto") { checkUpdates_ = !checkUpdates_; saveSettings(); setMessage(checkUpdates_ ? "Syrax checks for updates when it starts" : "Update checks on start are off (Help > Check for Updates still works)", false, 5); }
     else if (c == "tools") { toolsCheck(false); openDialog(DialogKind::Tools); }
     else if (c == "wordcount") openWizard(DialogKind::WordCount);
     else if (c == "check") { runLint(); panelShown_ = true; panelTab_ = 0; setMessage(lintDiags_.empty() ? "No problems found in this file" : std::format("{} problem{} found", lintDiags_.size(), lintDiags_.size() == 1 ? "" : "s"), !lintDiags_.empty()); }
