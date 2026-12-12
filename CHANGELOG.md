@@ -5,6 +5,8 @@ uses [Semantic Versioning](https://semver.org/). Each release's notes on GitHub 
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-12
+
 ### Added
 - **Working in the PDF**: drag to select text and copy it (Ctrl+C); highlight, underline or strike it out in four colours; draw a box; pin a note. Click a marking to recolour, comment or remove it; Ctrl+Z undoes; a list jumps to any of them.
 - Markings are saved as you make them, in `.syrax/<name>.pdf.marks` beside the PDF, and follow their words when the document is compiled again.
