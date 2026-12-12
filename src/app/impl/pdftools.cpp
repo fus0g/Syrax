@@ -179,7 +179,7 @@ void App::pdfDragMove(float x, float y) {
 void App::pdfRelease() {
     if (drag_ == Drag::PdfSelect) {
         if (!pdfDragged_ && !pdfKeepSel_) selA_ = selB_ = -1;
-        else if (pdfTool_ == PdfTool::Highlight || pdfTool_ == PdfTool::Underline || pdfTool_ == PdfTool::Strike) pdfMarkSelection(pdfTool_);
+        else if (pdfDragged_ && (pdfTool_ == PdfTool::Highlight || pdfTool_ == PdfTool::Underline || pdfTool_ == PdfTool::Strike)) pdfMarkSelection(pdfTool_);   // clicks only select
     } else if (drag_ == Drag::PdfBox) {
         PdfText::Hit b = pdfBox_;
         if (b.w < 0) { b.x += b.w; b.w = -b.w; }
