@@ -425,6 +425,7 @@ void App::loadPdf(const std::string& path) {
     if (pdfPath_ != path) { view_.fit(); view_.scroll = 0; }
     pdfPath_ = path;
     pdfShown_ = true;
+    pdfDocumentLoaded(path);
     dirty_ = true;
 }
 
@@ -576,6 +577,21 @@ void App::command(std::string_view c) {
         onMove(static_cast<float>(x), static_cast<float>(y));
         onButton(b, true);
         onButton(b, false);
+    }
+    else if (c.starts_with("drag:")) {   // test hook: press at x0:y0, move to x1:y1, release
+        int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+        std::sscanf(std::string(c.substr(5)).c_str(), "%d:%d:%d:%d", &x0, &y0, &x1, &y1);
+        draw(); pics_.endFrame();
+        onMove(static_cast<float>(x0), static_cast<float>(y0));
+        onButton(Button::Left, true);
+        onMove(static_cast<float>((x0 + x1) / 2), static_cast<float>((y0 + y1) / 2));
+        onMove(static_cast<float>(x1), static_cast<float>(y1));
+        onButton(Button::Left, false);
+    }
+    else if (c == "pdf-dump") {   // test hook: the selection and the markings
+        std::println("sel: [{}]", selA_ >= 0 ? pdfText_.rangeText(selA_, selB_) : std::string());
+        for (const auto& m : ann_.all()) std::println("mark kind={} page={} orphan={} y={:.1f} quote=[{}] note=[{}]", static_cast<int>(m.kind), m.page, m.orphan, m.rects.front().y, m.quote, m.note);
+        std::println("pdfTools {} {} {} {}; body y={}", L_.pdfTools.x, L_.pdfTools.y, L_.pdfTools.w, L_.pdfTools.h, L_.pdfBody.y);
     }
     else if (c.starts_with("bar:")) {   // test hook: grab a scrollbar at x,y0 and drag it to y1
         float x = 0, y0 = 0, y1 = 0;

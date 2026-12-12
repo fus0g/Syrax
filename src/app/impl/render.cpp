@@ -875,7 +875,10 @@ void App::drawPdfIsland() {
     if (pages_.isOpen()) pageText = std::format("{} / {}", view_.currentPage() + 1, pages_.count());
     const float pw = pageText.empty() ? 0.0f : uiW(pageText) + std::round(14 * s);
     p.label(x, L_.pdfHead.y, L_.pdfHead.h, name, theme::text, bx - pw - std::round(10 * s));
-    if (!pageText.empty()) p.labelRight(bx + bs, L_.pdfHead.y, L_.pdfHead.h, pageText, theme::dim);
+    if (!pageText.empty()) {
+        p.labelRight(bx + bs, L_.pdfHead.y, L_.pdfHead.h, pageText, theme::dim);
+        hits_.add({bx + bs - pw, L_.pdfHead.y, pw, L_.pdfHead.h}, BPdfPage);
+    }
     fill(L_.pdfHead.x, L_.pdfHead.bottom() - 1, L_.pdfHead.w, 1, Color::rgb(0xffffff, 12));
     // body
     if (!pages_.isOpen()) {
@@ -891,7 +894,9 @@ void App::drawPdfIsland() {
         const auto& h = pdfFindHits_[i];
         all.push_back({h.page, h.x, h.y, h.w, h.h, pdfFindGroup_[i] == pdfFindCur_ ? theme::accent.alpha(150) : theme::accent.alpha(70)});
     }
+    pdfDrawToolbar();
     view_.draw(p, pages_, pics_, theme::pdfBg, all);
+    pdfDrawMarks();
     regBar(view_.area.right() - 9 * s, 5 * s, view_.area.y, view_.area.h, view_.contentHeight(), view_.maxScroll(), &view_.scroll, 24 * s);
 }
 

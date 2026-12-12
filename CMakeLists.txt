@@ -39,7 +39,7 @@ elseif(EXISTS ${CMAKE_SOURCE_DIR}/../darksister/CMakeLists.txt)
 endif()
 set(DARKSISTER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(DARKSISTER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-FetchContent_Declare(darksister GIT_REPOSITORY https://github.com/fus0g/darksister.git GIT_TAG v0.26.0)
+FetchContent_Declare(darksister GIT_REPOSITORY https://github.com/fus0g/darksister.git GIT_TAG v0.27.0)
 FetchContent_MakeAvailable(darksister)
 
 add_executable(Syrax src/main.cpp src/app/compat.c)
@@ -66,7 +66,8 @@ target_sources(Syrax PRIVATE
   src/app/impl/sidebar_views.cpp
   src/app/impl/tools.cpp
   src/app/impl/icon.cpp
-  src/app/impl/updates.cpp)
+  src/app/impl/updates.cpp
+  src/app/impl/pdftools.cpp)
 target_link_libraries(Syrax PRIVATE darksister::darksister)
 target_compile_options(Syrax PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 # Version: project(VERSION) above is the only place it is written. Builds of commits that are not tagged vX.Y.Z carry the git

@@ -5,6 +5,15 @@ uses [Semantic Versioning](https://semver.org/). Each release's notes on GitHub 
 
 ## [Unreleased]
 
+### Added
+- **Working in the PDF**: drag to select text and copy it (Ctrl+C); highlight, underline or strike it out in four colours; draw a box; pin a note. Click a marking to recolour, comment or remove it; Ctrl+Z undoes; a list jumps to any of them.
+- Markings are saved as you make them, in `.syrax/<name>.pdf.marks` beside the PDF, and follow their words when the document is compiled again.
+- **Export Annotated PDF** writes `<name> (annotated).pdf` with the markings as ordinary PDF annotations (the first export downloads the `pdfpages` package).
+- Go to page (click the page number), Fit Page, Open in PDF Viewer.
+
+### Fixed
+- Double-clicking the PDF to jump to the source did nothing.
+
 ## [2.0.1] - 2026-12-12
 
 ### Changed

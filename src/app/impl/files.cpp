@@ -216,6 +216,11 @@ void App::closeProject() {
     mainFile_.clear();
     pages_.close();
     pdfPath_.clear();
+    ann_.clear();
+    annFile_.clear();
+    pdfText_.clear();
+    pdfTextFor_.clear();
+    selA_ = selB_ = -1;
     sync_.clear();
     diags_.clear();
     compileDiags_.clear();

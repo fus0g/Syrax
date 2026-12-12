@@ -76,6 +76,7 @@ void App::onKey(const KeyEvent& k) {
     }
     if (dialog_ != DialogKind::None) { dialogKey(k); return; }
     if (promptKind_ != PromptKind::None && promptKey(k)) return;
+    if (pdfFocus_ && pdfShown_ && pages_.isOpen() && pdfKey(k)) return;
     if (sidebar_ && sideView_ == 3 && refTab_ == 0 && helpFocus_ && helpKey(k)) return;
     if (sidebar_ && sideView_ == 1 && sFocus_ >= 0 && searchKey(k)) return;
     if (sidebar_ && sideView_ == 2 && gitMsgFocus_ && gitMsgKey(k)) return;
@@ -187,7 +188,8 @@ void App::updateCursor() {
             else if (drag_ == Drag::GapPanel || L_.gapPanel.contains(mx_, my_)) c = Cursor::ResizeN;
             else if (hits_.hover >= 0) c = Cursor::Hand;
             else if (doc() && L_.editor.contains(mx_, my_) && mx_ >= L_.textX && !L_.minimap.contains(mx_, my_)) c = Cursor::Text;
-            else if (L_.pdfBody.contains(mx_, my_) && pages_.isOpen()) c = Cursor::Hand;
+            else if (L_.pdfBody.contains(mx_, my_) && pages_.isOpen())
+                c = pdfTool_ != PdfTool::Pointer || drag_ == Drag::PdfSelect || pdfWordUnder(mx_, my_) >= 0 ? Cursor::Text : Cursor::Hand;
     }
     win_.setCursor(c);
 }
@@ -223,6 +225,7 @@ void App::onMove(float x, float y) {
         case Drag::Bar: dragBar(y); break;
         case Drag::OutlineSplit: outlinePct_ = std::clamp((L_.side.bottom() - y - dragOffY_) / std::max(1.0f, L_.side.h) * 100, 15.0f, 70.0f); break;
         case Drag::GapPanel: panelH_ = std::clamp((static_cast<float>(physical(hLog_, scale_)) - (L_.status.h) - y - dragOffY_) / S(), 90.0f, 800.0f); break;
+        case Drag::PdfSelect: case Drag::PdfBox: pdfDragMove(x, y); break;
         case Drag::PdfPan: {
             view_.scroll -= y - pdfDragY_; view_.scrollX -= x - pdfDragX_;
             view_.clamp();
@@ -261,6 +264,7 @@ void App::onButton(Button b, bool pressed) {
     if (!pressed) {
         if (drag_ == Drag::Panel && logSel_.dragging) { logSel_.dragging = false; if (logSel_.moved) win_.setClipboard(ui::selectedRows(logSel_, [&](int i) { return logLines_[static_cast<std::size_t>(i)]; }, static_cast<int>(logLines_.size()))); }
         if (drag_ == Drag::GapSide || drag_ == Drag::GapPdf || drag_ == Drag::GapPanel) saveSettings();
+        if (drag_ == Drag::PdfSelect || drag_ == Drag::PdfBox) pdfRelease();
         drag_ = Drag::None;
         return;
     }
@@ -282,9 +286,11 @@ void App::onButton(Button b, bool pressed) {
     if (b == Button::Left) {
         if (const Edge e = edgeAt(mx_, my_); e != Edge::None) { win_.startResize(e); return; }
     }
+    pdfFocus_ = L_.pdf.contains(mx_, my_);   // keys go to where the last press was
     if (b == Button::Left && pressBar()) return;
     const auto pr = hits_.press(mx_, my_);
     if (b == Button::Right) {
+        if (L_.pdfBody.contains(mx_, my_) && pages_.isOpen()) { openPdfMenu(mx_, my_); return; }
         if (L_.sideList.contains(mx_, my_) && tree_.isOpen() && sideView_ == 0) {
             const int i = ui::TreeView{.rowH = treeRowH()}.rowAt(L_.sideList, treeScroll_, mx_, my_, static_cast<int>(tree_.rows().size()));
             tree_.select(i >= 0 ? tree_.rows()[static_cast<std::size_t>(i)].node->path.string() : std::string());   // empty space acts on the project folder
@@ -338,13 +344,7 @@ void App::onButton(Button b, bool pressed) {
         return;
     }
     // PDF
-    if (L_.pdfBody.contains(mx_, my_) && pages_.isOpen()) {
-        if (pr.doubleClick) { backwardSearch(mx_, my_); return; }
-        const auto pp = view_.pointAt(pages_, mx_, my_);
-        if (pp.page >= 0 && win_.ctrlDown()) { backwardSearch(mx_, my_); return; }
-        drag_ = Drag::PdfPan; pdfDragX_ = mx_; pdfDragY_ = my_;
-        return;
-    }
+    if (L_.pdfBody.contains(mx_, my_) && pages_.isOpen()) { pdfPress(pr.doubleClick); return; }
     // problems / log
     if (L_.panelBody.contains(mx_, my_)) {
         if (panelTab_ == 1 && !logLines_.empty()) {
@@ -362,6 +362,7 @@ void App::onButton(Button b, bool pressed) {
 void App::click(int id, bool) {
     if (id != BHelpField) helpFocus_ = false;
     if (id >= BHelpRow0 && id < BHelpRow0 + 5000) { insertHelp(id - BHelpRow0); return; }
+    if (id >= BPdfTool0 && id < BPdfList) { pdfToolClick(id); return; }
     if (id >= BSymbol0 && id < BImgRow0) {
         const auto& groups = analysis::symbolGroups();
         const auto& syms = groups[static_cast<std::size_t>(std::clamp(symGroup_, 0, static_cast<int>(groups.size()) - 1))].symbols;
@@ -437,6 +438,7 @@ void App::click(int id, bool) {
         case BTabProblems: panelTab_ = 0; break;
         case BTabLog: panelTab_ = 1; break;
         case BPdfFind: command("pdf-find"); break;
+        case BPdfList: case BPdfExport: case BPdfPage: pdfToolClick(id); break;
         case BPanelHide: panelShown_ = false; break;
         case BSideNewFile: command("new-file"); break;
         case BSideNewFolder: command("new-folder"); break;

@@ -20,6 +20,7 @@ import darksister.input;
 import darksister.lineedit;
 import darksister.panels;
 import darksister.pdf;
+import darksister.pdfmarks;
 import darksister.pictures;
 import darksister.raster;
 import darksister.splits;
@@ -59,6 +60,21 @@ void configureUpdates();
 std::vector<std::uint32_t> appIconPixels(int size);
 
 // What a click on the chrome (buttons, tabs of the panels) means. Recorded with the rectangle in Hits while drawing.
+// menu item ids, and the two helpers that build items (used by every menu)
+enum MenuId : int {
+    MNewFile = 1, MNewDoc, MTemplates, MOpenFolder, MOpenFile, MSave, MSaveAs, MSaveAll, MCloseTab, MCloseAll, MCloseProject, MQuit,
+    MSidebar, MPdf, MProblems, MLog, MFind, MReplace, MGoto, MZoomIn, MZoomOut, MZoomReset, MSetMain, MShortcuts, MCompile, MSync,
+    MUndo, MRedo, MFindMenu, MReplaceMenu, MGotoMenu, MComment, MProjects, MAutosave, MAutosaveEvery, MAbout, MBold, MItalic, MUnderline, MEmph, MMono, MMathInline, MMathDisplay, MItemize, MEnumerate, MTable, MFigure, MSymbols, MOutline, MUpdates,
+    MTools, MWordCount, MCheck, MZip, MClean, MSpell, MSpellLang, MFindFiles, MPdfFind, MCut, MCopy, MPaste, MSelectAll, MAddDict, MIgnore, MSuggest0 = 500,   // 500-519 are spelling suggestions
+    MTreeNewFile = 600, MTreeNewFolder, MTreeRename, MTreeDelete, MTreeMain, MTreeRefresh, MTreeOpen,
+    MPdfCopy = 700, MPdfHighlight, MPdfUnderline, MPdfStrike, MPdfEditNote, MPdfRemove, MPdfNoteHere, MPdfSource, MPdfSelectPage, MPdfUndo, MPdfGotoPage,
+    MPdfFitWidth, MPdfFitPage, MPdfOpenExternal, MPdfExportItem, MPdfClear, MPdfColor0 = 720,
+    MPdfJump0 = 900,
+};
+
+inline darksister::ui::MenuItem item(std::string label, int id, std::string hint = {}, bool enabled = true) { return {std::move(label), std::move(hint), id, enabled, false, false}; }
+inline darksister::ui::MenuItem sep() { darksister::ui::MenuItem m; m.separator = true; return m; }
+
 enum Btn : int {
     BNone = -1, BLogo = 1, BMenuFile, BMenuView, BCompile, BAuto, BWinMin, BWinMax, BWinClose,
     BPdfZoomIn, BPdfZoomOut, BPdfFit, BPdfSync, BPdfHide, BPdfShow,
@@ -68,6 +84,7 @@ enum Btn : int {
     BRefTabHelp, BRefTabSymbols, BHelpField, BOutlineHead, BMenuInsert, BMenuTools, BMenuEdit, BMenuHelp,
     BAct0 = 59100, BActFiles = BAct0, BActSearch, BActGit, BActRef, BActBuild, BActProblems, BActPdf,
     BUpdateChip = 59300, BUpdInstall, BUpdRestart, BUpdSkip, BUpdRetry, BUpdPage, BUpdCopy, BUpdAuto,
+    BPdfTool0 = 59400, BPdfColor0 = 59410, BPdfList = 59420, BPdfExport, BPdfPage,
     BToolsDl0 = 59200, BToolsPkg0 = 59260, BToolsRecheck = 59230, BToolsCopy, BToolsMute,
     BToolCompile, BToolStop, BToolSync, BToolAuto, BToolMain,
     BDlgOk, BDlgCancel, BDlgDiscard, BDlgField, BDlgF0 = 900, BDlgChk0 = 950,   // wizard fields and check boxes: + i
@@ -89,7 +106,7 @@ struct Tab {
     bool modified() const { return doc && doc->modified(); }
 };
 
-enum class PromptKind { None, Find, Replace, GotoLine, NewFile, NewFolder, Rename, PdfFind };
+enum class PromptKind { None, Find, Replace, GotoLine, NewFile, NewFolder, Rename, PdfFind, PdfNote, PdfGoto };
 enum class DialogKind { None, Templates, Confirm, Message, Shortcuts, Table, Figure, WordCount, Projects, Tools, Update };
 
 // What the confirm dialog will do once the user decides.
@@ -305,7 +322,7 @@ private:
 
     // geometry and chrome
     struct Layout {
-        Rect title, status, side, sideHead, sideTabs, sideList, island, tabs, editor, minimap, pdf, pdfHead, pdfBody, panel, panelHead, panelBody, prompt, activity, outline, outlineHead, outlineList, outlineSplit;
+        Rect title, status, side, sideHead, sideTabs, sideList, island, tabs, editor, minimap, pdf, pdfHead, pdfBody, panel, panelHead, panelBody, prompt, pdfTools, activity, outline, outlineHead, outlineList, outlineSplit;
         Rect gapSide, gapPdf, gapPanel;       // the strips that resize the islands when dragged
         float gutterW = 0, textX = 0, textW = 0, rowH = 26, radius = 12, margin = 5;
         bool csd = false;
@@ -317,7 +334,7 @@ private:
     float treeScroll_ = 0;
     int treeHover_ = -1;
     float mx_ = 0, my_ = 0;
-    enum class Drag { None, Bar, OutlineSplit, Select, Minimap, Scrollbar, GapSide, GapPdf, GapPanel, PdfPan, PdfScrollbar, Panel, TreeBar } drag_ = Drag::None;
+    enum class Drag { None, Bar, OutlineSplit, Select, Minimap, Scrollbar, GapSide, GapPdf, GapPanel, PdfPan, PdfScrollbar, Panel, TreeBar, PdfSelect, PdfBox } drag_ = Drag::None;
     float dragOffX_ = 0, dragOffY_ = 0;
     float panelScroll_ = 0;
     int problemHover_ = -1;
@@ -368,6 +385,36 @@ private:
     std::vector<darksister::PdfText::Hit> pdfFindHits_;
     std::vector<int> pdfFindGroup_;
     int pdfFindCur_ = -1;
+
+    // ---- working in the PDF (impl/pdftools.cpp)
+    enum class PdfTool { Pointer, Highlight, Underline, Strike, Box, Note };
+    PdfTool pdfTool_ = PdfTool::Pointer;
+    darksister::PdfMarks ann_;
+    std::string annFile_;
+    std::uint64_t pdfTextGen_ = 0;
+    int pdfColor_ = 0, selA_ = -1, selB_ = -1, selMark_ = 0, noteEdit_ = 0;
+    bool pdfFocus_ = false, pdfDragged_ = false;
+    float pdfPressX_ = 0, pdfPressY_ = 0, pdfMenuX_ = 0, pdfMenuY_ = 0;
+    darksister::PdfText::Hit pdfBox_{}, noteAt_{}, pdfMenuAt_{};
+    std::vector<int> pdfListIds_;
+    void pdfDocumentLoaded(const std::string& path);
+    void pdfSaveMarks();
+    darksister::PdfView::PagePoint pdfPoint(float x, float y, int onlyPage) const;
+    int pdfWordUnder(float x, float y) const;
+    void pdfPress(bool doubleClick);
+    void pdfDragMove(float x, float y);
+    void pdfRelease();
+    void pdfMarkSelection(PdfTool tool);
+    void pdfCopy();
+    bool pdfKey(const darksister::KeyEvent& k);
+    void pdfToolClick(int id);
+    void openPdfMenu(float x, float y);
+    void openPdfList(const darksister::Rect& anchor);
+    void pdfMenuCommand(int id);
+    void pdfNoteEntered(const std::string& text);
+    void pdfDrawToolbar();
+    void pdfDrawMarks();
+    void pdfExport();
 
     // sidebar sections, analysis
     int refTab_ = 0;                                      // the Reference view: 0 LaTeX help, 1 symbols

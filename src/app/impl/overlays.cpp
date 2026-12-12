@@ -26,16 +26,6 @@ namespace syrax {
 
 namespace {
 
-enum MenuId : int {
-    MNewFile = 1, MNewDoc, MTemplates, MOpenFolder, MOpenFile, MSave, MSaveAs, MSaveAll, MCloseTab, MCloseAll, MCloseProject, MQuit,
-    MSidebar, MPdf, MProblems, MLog, MFind, MReplace, MGoto, MZoomIn, MZoomOut, MZoomReset, MSetMain, MShortcuts, MCompile, MSync,
-    MUndo, MRedo, MFindMenu, MReplaceMenu, MGotoMenu, MComment, MProjects, MAutosave, MAutosaveEvery, MAbout, MBold, MItalic, MUnderline, MEmph, MMono, MMathInline, MMathDisplay, MItemize, MEnumerate, MTable, MFigure, MSymbols, MOutline, MUpdates,
-    MTools, MWordCount, MCheck, MZip, MClean, MSpell, MSpellLang, MFindFiles, MPdfFind, MCut, MCopy, MPaste, MSelectAll, MAddDict, MIgnore, MSuggest0 = 500,   // 500-519 are spelling suggestions
-    MTreeNewFile = 600, MTreeNewFolder, MTreeRename, MTreeDelete, MTreeMain, MTreeRefresh, MTreeOpen,
-};
-
-ui::MenuItem item(std::string label, int id, std::string hint = {}, bool enabled = true) { return {std::move(label), std::move(hint), id, enabled, false, false}; }
-ui::MenuItem sep() { ui::MenuItem m; m.separator = true; return m; }
 
 }  // namespace
 
@@ -167,6 +157,7 @@ void App::openTreeMenu(float x, float y) {
 }
 
 void App::menuCommand(int id) {
+    if ((id >= MPdfCopy && id < 800) || id >= MPdfJump0) { pdfMenuCommand(id); return; }
     if (id >= 800 && id < 830) {
         const std::size_t i = static_cast<std::size_t>(id - 800);
         if (i < mainChoices_.size()) { mainFile_ = mainChoices_[i]; setMessage("Compiling " + fs::path(mainFile_).filename().string() + " from now on"); }
@@ -293,6 +284,8 @@ void App::openPrompt(PromptKind k, const std::string& initial) {
         case PromptKind::Replace: field("Find", seed); field("Replace", ""); break;
         case PromptKind::GotoLine: field("Go to line", ""); break;
         case PromptKind::PdfFind: field("Find in PDF", ""); break;
+        case PromptKind::PdfNote: field("Note", initial); break;
+        case PromptKind::PdfGoto: field("Go to PDF page", ""); break;
         case PromptKind::NewFile: field("New file", initial); break;
         case PromptKind::NewFolder: field("New folder", initial); break;
         case PromptKind::Rename: field("Rename", initial); break;
@@ -353,6 +346,13 @@ bool App::promptKey(const KeyEvent& k) {
         switch (promptKind_) {
             case PromptKind::Find: findStep(!k.shift); break;
             case PromptKind::PdfFind: pdfFindStep(!k.shift); break;
+            case PromptKind::PdfNote: pdfNoteEntered(text); closePrompt(); break;
+            case PromptKind::PdfGoto: {
+                const int page = std::atoi(text.c_str());
+                if (page >= 1 && page <= pages_.count()) { view_.scrollToPoint(page - 1, pages_.sizePt(page - 1).second / 3); closePrompt(); }
+                else promptError_ = std::format("1 - {}", pages_.count());
+                break;
+            }
             case PromptKind::Replace: if (promptActive_ == 1) replaceOne(); else findStep(!k.shift); break;
             case PromptKind::GotoLine:
                 if (d) {

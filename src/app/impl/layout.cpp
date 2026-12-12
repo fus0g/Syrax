@@ -72,7 +72,8 @@ void App::layout() {
         L_.sideList = {sideBody.x, sideBody.y, sideBody.w, sideBody.h - total};
     }
     L_.pdfHead = {L_.pdf.x, L_.pdf.y, L_.pdf.w, headH};
-    L_.pdfBody = {L_.pdf.x, L_.pdf.y + headH, L_.pdf.w, std::max(0.0f, L_.pdf.h - headH)};
+    L_.pdfTools = pages_.isOpen() && L_.pdf.w > 0 ? Rect{L_.pdf.x, L_.pdf.y + headH, L_.pdf.w, headH} : Rect{};
+    L_.pdfBody = {L_.pdf.x, L_.pdf.y + headH + L_.pdfTools.h, L_.pdf.w, std::max(0.0f, L_.pdf.h - headH - L_.pdfTools.h)};
     L_.panelHead = {L_.panel.x, L_.panel.y, L_.panel.w, headH};
     L_.panelBody = {L_.panel.x, L_.panel.y + headH, L_.panel.w, std::max(0.0f, L_.panel.h - headH)};
 
