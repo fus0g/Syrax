@@ -30,8 +30,8 @@ enum MenuId : int {
     MNewFile = 1, MNewDoc, MTemplates, MOpenFolder, MOpenFile, MSave, MSaveAs, MSaveAll, MCloseTab, MCloseAll, MCloseProject, MQuit,
     MSidebar, MPdf, MProblems, MLog, MFind, MReplace, MGoto, MZoomIn, MZoomOut, MZoomReset, MSetMain, MShortcuts, MCompile, MSync,
     MUndo, MRedo, MFindMenu, MReplaceMenu, MGotoMenu, MComment, MProjects, MAutosave, MAutosaveEvery, MAbout, MBold, MItalic, MUnderline, MEmph, MMono, MMathInline, MMathDisplay, MItemize, MEnumerate, MTable, MFigure, MSymbols, MOutline, MUpdates,
-    MTools, MWordCount, MCheck, MZip, MClean, MSpell, MSpellLang, MFindFiles, MPdfFind, MCut, MCopy, MPaste, MSelectAll, MAddDict, MIgnore, MSuggest0 = 500,
-    MTreeNewFile, MTreeNewFolder, MTreeRename, MTreeDelete, MTreeMain, MTreeRefresh, MTreeOpen,
+    MTools, MWordCount, MCheck, MZip, MClean, MSpell, MSpellLang, MFindFiles, MPdfFind, MCut, MCopy, MPaste, MSelectAll, MAddDict, MIgnore, MSuggest0 = 500,   // 500-519 are spelling suggestions
+    MTreeNewFile = 600, MTreeNewFolder, MTreeRename, MTreeDelete, MTreeMain, MTreeRefresh, MTreeOpen,
 };
 
 ui::MenuItem item(std::string label, int id, std::string hint = {}, bool enabled = true) { return {std::move(label), std::move(hint), id, enabled, false, false}; }

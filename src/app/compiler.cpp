@@ -38,10 +38,11 @@ std::string Compiler::findCacheDir() {
     return {};
 }
 
-bool Compiler::start(const std::string& texFile, const std::string& outDir) {
+bool Compiler::start(const std::string& texFile, const std::string& name) {
     cancel();
     tex_ = texFile;
-    outDir_ = outDir.empty() ? fs::path(texFile).parent_path().string() : outDir;
+    outDir_ = fs::path(texFile).parent_path().string();
+    name_ = name.empty() ? fs::path(texFile).stem().string() : name;
     log_.clear();
     error_.clear();
     const std::string engine = findEngine();
@@ -81,8 +82,13 @@ std::optional<CompileResult> Compiler::poll() {
     CompileResult r;
     r.log = log_;
     r.ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0_).count();
-    const fs::path base = fs::path(outDir_) / fs::path(tex_).stem();
     std::error_code ec;
+    fs::path base = fs::path(outDir_) / fs::path(tex_).stem();
+    if (const fs::path wanted = fs::path(outDir_) / name_; wanted != base) {   // the engine names its output after the .tex file
+        for (const char* sfx : {".pdf", ".synctex.gz", ".synctex"})
+            if (fs::exists(base.string() + sfx, ec)) fs::rename(base.string() + sfx, wanted.string() + sfx, ec);
+        base = wanted;
+    }
     if (fs::exists(base.string() + ".pdf", ec)) r.pdf = base.string() + ".pdf";
     if (fs::exists(base.string() + ".synctex.gz", ec)) r.synctex = base.string() + ".synctex.gz";
     else if (fs::exists(base.string() + ".synctex", ec)) r.synctex = base.string() + ".synctex";

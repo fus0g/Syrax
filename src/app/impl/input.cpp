@@ -287,7 +287,7 @@ void App::onButton(Button b, bool pressed) {
     if (b == Button::Right) {
         if (L_.sideList.contains(mx_, my_) && tree_.isOpen() && sideView_ == 0) {
             const int i = ui::TreeView{.rowH = treeRowH()}.rowAt(L_.sideList, treeScroll_, mx_, my_, static_cast<int>(tree_.rows().size()));
-            if (i >= 0) tree_.select(tree_.rows()[static_cast<std::size_t>(i)].node->path.string());
+            tree_.select(i >= 0 ? tree_.rows()[static_cast<std::size_t>(i)].node->path.string() : std::string());   // empty space acts on the project folder
             openTreeMenu(mx_, my_);
         } else if (L_.editor.contains(mx_, my_) && doc()) {
             TextDocument* d = doc();

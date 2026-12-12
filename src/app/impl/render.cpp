@@ -670,6 +670,7 @@ void App::drawEditorIsland() {
     if (!t) {
         drawTabStrip();
         drawWelcome();
+        if (promptKind_ != PromptKind::None) drawPrompt();   // New File / Rename work with no tab open too
         return;
     }
     if (t->kind == TabKind::Text) drawEditor(*t->doc);

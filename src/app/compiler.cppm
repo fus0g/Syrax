@@ -22,8 +22,9 @@ public:
     static std::string findCacheDir();
 
     bool running() const { return proc_ != nullptr; }
-    // Starts compiling `texFile`, writing into `outDir` (default: its folder). A run in progress is cancelled first.
-    bool start(const std::string& texFile, const std::string& outDir = {});
+    // Starts compiling `texFile`, writing into its folder. The PDF and SyncTeX file are named `name` (default: the file's stem).
+    // A run in progress is cancelled first.
+    bool start(const std::string& texFile, const std::string& name = {});
     void cancel();
     // File descriptor to watch for output while running (-1 when idle).
     int fd() const { return proc_ ? proc_->outFd() : -1; }
@@ -34,7 +35,7 @@ public:
 
 private:
     std::unique_ptr<darksister::Process> proc_;
-    std::string log_, tex_, outDir_, error_;
+    std::string log_, tex_, outDir_, name_, error_;
     std::chrono::steady_clock::time_point t0_;
 };
 

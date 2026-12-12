@@ -193,8 +193,9 @@ void App::openProject(const std::string& dir) {
     refreshBib();
     // a document compiled earlier: show its PDF straight away
     if (!mainFile_.empty()) {
-        const fs::path base = fs::path(mainFile_).parent_path() / fs::path(mainFile_).stem();
         std::error_code ec;
+        fs::path base = fs::path(mainFile_).parent_path() / outputName(mainFile_);
+        if (!fs::exists(base.string() + ".pdf", ec)) base = fs::path(mainFile_).parent_path() / fs::path(mainFile_).stem();   // compiled before PDFs took the project's name
         if (fs::exists(base.string() + ".pdf", ec)) {
             pdfMainTex_ = mainFile_;
             loadPdf(base.string() + ".pdf");

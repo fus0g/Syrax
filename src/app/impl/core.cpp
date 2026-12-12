@@ -348,6 +348,26 @@ void App::refreshBib() {
 
 // ------------------------------------------------------------------------------------------------ compile and preview
 
+// The PDF of a document in the open project carries the project's name; a single file keeps its own.
+std::string App::outputName(const std::string& texFile) const {
+    const fs::path tex = texFile;
+    const std::string stem = tex.stem().string();
+    if (root_.empty()) return stem;
+    const fs::path root = fs::path(root_).lexically_normal();
+    const fs::path rel = tex.lexically_relative(root);
+    if (rel.empty() || *rel.begin() == "..") return stem;
+    const fs::path dir = root.has_filename() ? root : root.parent_path();
+    const std::string name = dir.filename().string();
+    if (name.empty()) return stem;
+    // a document that includes a picture or PDF of that name must not have it overwritten
+    if (const auto text = readFile(tex))
+        for (std::size_t at = text->find("\\include"); at != std::string::npos; at = text->find("\\include", at + 1)) {
+            const std::string_view line = std::string_view(*text).substr(at, text->find('\n', at) - at);
+            if (line.find("{" + name + "}") != std::string_view::npos || line.find("{" + name + ".pdf}") != std::string_view::npos) return stem;
+        }
+    return name;
+}
+
 void App::startCompile(bool silent) {
     std::string file = mainFile_;
     Tab* t = cur();
@@ -363,7 +383,7 @@ void App::startCompile(bool silent) {
     if (!fs::exists(file)) { setMessage("Save the document first", true); return; }
     compileSilent_ = silent;
     pdfMainTex_ = file;
-    if (!compiler_.start(file)) {
+    if (!compiler_.start(file, outputName(file))) {
         if (auto r = compiler_.poll()) finishCompile(std::move(*r));
         return;
     }
@@ -547,6 +567,15 @@ void App::command(std::string_view c) {
             td += dd; worst = std::max(worst, dd);
         }
         std::println(std::cerr, "bench: update {:.2f} ms, draw {:.2f} ms avg, worst draw {:.2f} ms", tu / n, td / n, worst);
+    }
+    else if (c.starts_with("click:") || c.starts_with("rclick:")) {   // test hook: a real press and release at x:y
+        const Button b = c.starts_with("rclick:") ? Button::Right : Button::Left;
+        int x = 0, y = 0;
+        std::sscanf(std::string(c.substr(c.find(':') + 1)).c_str(), "%d:%d", &x, &y);
+        draw(); pics_.endFrame();
+        onMove(static_cast<float>(x), static_cast<float>(y));
+        onButton(b, true);
+        onButton(b, false);
     }
     else if (c.starts_with("bar:")) {   // test hook: grab a scrollbar at x,y0 and drag it to y1
         float x = 0, y0 = 0, y1 = 0;

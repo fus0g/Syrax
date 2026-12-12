@@ -5,6 +5,14 @@ uses [Semantic Versioning](https://semver.org/). Each release's notes on GitHub 
 
 ## [Unreleased]
 
+### Changed
+- The PDF (and its SyncTeX file) of a document in a project is named after the project folder, not after the `.tex` file. A file opened on its own keeps its name.
+
+### Fixed
+- New File, New Folder, Rename and Delete in the file explorer's right-click menu did nothing.
+- The name field for a new file or folder was invisible when no tab was open.
+- Right-clicking empty space in the explorer acts on the project folder, not on the last selected file.
+
 ## [2.0.0] - 2026-12-10
 
 ### Added

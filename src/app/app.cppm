@@ -122,6 +122,7 @@ private:
     void onResize(int w, int h, float s);
     void setMessage(std::string m, bool error = false, float seconds = 4);
     void command(std::string_view name);                     // a command by name (used by menus, shortcuts and scripts)
+    std::string outputName(const std::string& texFile) const;
     void startCompile(bool silent = false);
     void finishCompile(CompileResult r);
     void loadPdf(const std::string& path);
