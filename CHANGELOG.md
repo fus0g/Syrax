@@ -5,6 +5,8 @@ uses [Semantic Versioning](https://semver.org/). Each release's notes on GitHub 
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-12
+
 ### Changed
 - The PDF (and its SyncTeX file) of a document in a project is named after the project folder, not after the `.tex` file. A file opened on its own keeps its name.
 
