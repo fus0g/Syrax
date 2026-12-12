@@ -458,7 +458,7 @@ void App::backwardSearch(float px, float py) {
             if (it->is_regular_file(ec) && it->path().filename() == f.filename()) { f = it->path(); break; }
         }
     }
-    if (fs::exists(f, ec)) openPath(f.lexically_normal().string(), src->line - 1);
+    if (fs::exists(f, ec) && openPath(f.lexically_normal().string(), src->line - 1)) pdfFocus_ = false;   // now one types in the source
 }
 
 // ------------------------------------------------------------------------------------------------ commands

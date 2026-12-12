@@ -157,7 +157,7 @@ void App::openTreeMenu(float x, float y) {
 }
 
 void App::menuCommand(int id) {
-    if ((id >= MPdfCopy && id < 800) || id >= MPdfJump0) { pdfMenuCommand(id); return; }
+    if (menuKind_ == -4 || menuKind_ == -5) { pdfMenuCommand(id); return; }   // the PDF's menu and its list of markings
     if (id >= 800 && id < 830) {
         const std::size_t i = static_cast<std::size_t>(id - 800);
         if (i < mainChoices_.size()) { mainFile_ = mainChoices_[i]; setMessage("Compiling " + fs::path(mainFile_).filename().string() + " from now on"); }

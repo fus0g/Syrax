@@ -81,6 +81,7 @@ void App::onKey(const KeyEvent& k) {
     if (sidebar_ && sideView_ == 1 && sFocus_ >= 0 && searchKey(k)) return;
     if (sidebar_ && sideView_ == 2 && gitMsgFocus_ && gitMsgKey(k)) return;
     if (shortcut(k)) return;
+    if (pdfFocus_ && pdfShown_ && pages_.isOpen()) return;   // the source is never edited while the PDF has the keyboard
     if (compOpen_ && completionKey(k)) return;
     editorKey(k);
 }

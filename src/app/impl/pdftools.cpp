@@ -220,7 +220,6 @@ bool App::pdfKey(const KeyEvent& k) {
         case Key::PageDown: view_.wheel(screen); break;
         case Key::Home: view_.wheel(-view_.contentHeight()); break;
         case Key::End: view_.wheel(view_.contentHeight()); break;
-        case Key::Char: break;   // typing while the PDF has the keyboard must not end up in the source
         default: return false;
     }
     dirty_ = true;
@@ -328,10 +327,10 @@ void App::pdfMenuCommand(int id) {
             const int page = view_.currentPage();
             const auto [w, h] = pages_.sizePt(page);
             const float pageH = (view_.area.w - 32 * S()) * h / w;
-            view_.zoom = std::clamp((view_.area.h - 32 * S()) / std::max(1.0f, pageH), 0.25f, 5.0f);
+            view_.zoom = std::clamp((view_.area.h - 32 * S()) / std::max(1.0f, pageH), 0.25f, 1.0f);   // the whole page: never wider than the pane
             view_.scrollX = 0;
             layout();
-            view_.scrollToPoint(page, h / 3 * view_.zoom);
+            view_.scrollToPoint(page, h / 3);
             break;
         }
         case MPdfOpenExternal: { ProcessOptions o; o.argv = {"setsid", "-f", "xdg-open", pdfPath_}; Process::runCapture(o, 5000); break; }

@@ -777,7 +777,7 @@ void App::drawEditor(TextDocument& d) {
     view.textX = L_.textX;
     view.cell = cell;
     view.lineH = line;
-    view.active = focused_ && promptKind_ == PromptKind::None && dialog_ == DialogKind::None;
+    view.active = focused_ && !(pdfFocus_ && pdfShown_ && pages_.isOpen()) && promptKind_ == PromptKind::None && dialog_ == DialogKind::None;
     if (caretOn_ && view.active) view.caret = caret_.caret(d);
     view.lineBackground = [&](int ln, float y) {
         if (!finding) return;
