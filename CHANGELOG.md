@@ -5,6 +5,9 @@ uses [Semantic Versioning](https://semver.org/). Each release's notes on GitHub 
 
 ## [Unreleased]
 
+### Fixed
+- Installing an update failed with "The download address is not in the Syrax repository" in every release up to 2.1.0.
+
 ### Changed
 - **Update notifications** are now Daemon's: a status-bar chip, a toast once per version, and a panel in the corner with what is new, the Download / Verify / Install steps, Cancel, Try again and Copy details, in place of the dialog. A found update is remembered between starts.
 - "Restart now" asks about unsaved files and starts the new version after the window has closed.
