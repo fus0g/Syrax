@@ -5,6 +5,8 @@ uses [Semantic Versioning](https://semver.org/). Each release's notes on GitHub 
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-12
+
 ### Changed
 - In the PDF, **double-click selects a word** and triple-click a paragraph; Shift+click extends a selection. Jumping to the source is **Ctrl+click** (or right-click > Jump to Source).
 
