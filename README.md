@@ -6,7 +6,7 @@ An offline LaTeX editor for Linux, built on [darksister](../darksister) (C++23 m
 - Project tree, tabs, syntax highlighting for LaTeX and BibTeX, minimap, find/replace, go to line.
 - Smart editing: `\begin{x}` writes `\end{x}`, `\item` continues lists, completion for commands, environments, `\cite{}` keys and `\ref{}` labels.
 - Compile with Ctrl+Enter (or Auto); problems panel and live log; squiggles under the offending lines.
-- PDF preview (poppler tools) with two-way SyncTeX: Ctrl+Alt+J jumps to the PDF, double-click in the PDF jumps to the source.
+- PDF preview (poppler tools) with two-way SyncTeX: Ctrl+Alt+J jumps to the PDF, Ctrl+click in the PDF jumps to the source.
 - Sidebar with Files, Outline (sections, figures, tables) and a Symbols palette (Greek, operators, relations, arrows, ...).
 - Document checks as you type: unmatched `\begin`/`\end`, braces and `$`, undefined `\ref` / `\cite`, duplicate labels. Word count.
 - Formatting shortcuts (bold, italic, underline, math), table and figure wizards, list snippets.

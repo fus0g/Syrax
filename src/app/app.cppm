@@ -317,6 +317,7 @@ private:
     darksister::ui::CaretAnimator caret_;
     darksister::ui::Minimap mini_;
     darksister::ui::ClickCounter clicks_;
+    bool pdfKeepSel_ = false;   // a selection made by clicking (twice, three times, shift) survives the release
     int hoverTab_ = -1, hoverClose_ = -1;
     std::vector<std::string> labels_, bibKeys_, diskLabels_;
     Clock::time_point diskCheck_ = Clock::now();
@@ -402,7 +403,7 @@ private:
     void pdfSaveMarks();
     darksister::PdfView::PagePoint pdfPoint(float x, float y, int onlyPage) const;
     int pdfWordUnder(float x, float y) const;
-    void pdfPress(bool doubleClick);
+    void pdfPress();
     void pdfDragMove(float x, float y);
     void pdfRelease();
     void pdfMarkSelection(PdfTool tool);

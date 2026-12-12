@@ -119,13 +119,31 @@ int App::pdfWordUnder(float x, float y) const {
 
 // ------------------------------------------------------------------------------------------------ pointer
 
-void App::pdfPress(bool doubleClick) {
+void App::pdfPress() {
     const auto pp = view_.pointAt(pages_, mx_, my_);
     auto pan = [&] { drag_ = Drag::PdfPan; pdfDragX_ = mx_; pdfDragY_ = my_; };
     if (pp.page < 0) { selA_ = selB_ = -1; selMark_ = 0; pan(); return; }
-    const bool twice = clicks_.press(mx_, my_, S()) == 2;   // the page is not a hit region, so `doubleClick` never fires on it
-    if (doubleClick || twice || win_.ctrlDown()) { backwardSearch(mx_, my_); return; }   // jump to the source
-    pdfPressX_ = mx_; pdfPressY_ = my_; pdfDragged_ = false;
+    if (win_.ctrlDown()) { backwardSearch(mx_, my_); return; }   // jump to the source
+    const int clicks = clicks_.press(mx_, my_, S());   // the page is not a hit region, so the clicks are counted here
+    pdfPressX_ = mx_; pdfPressY_ = my_; pdfDragged_ = false; pdfKeepSel_ = false;
+    // twice selects the word, three times the paragraph
+    if (clicks >= 2 && pdfTool_ != PdfTool::Box && pdfTool_ != PdfTool::Note && pdfText_.loaded())
+        if (const int w = pdfText_.wordAt(pp.page, pp.x, pp.y); w >= 0) {
+            std::tie(selA_, selB_) = clicks == 2 ? std::pair{w, w} : pdfText_.paragraphRange(w);
+            pdfKeepSel_ = true;
+            selMark_ = 0;
+            drag_ = Drag::PdfSelect;
+            dirty_ = true;
+            return;
+        }
+    if (win_.shiftDown() && selA_ >= 0 && pdfText_.loaded())   // shift extends the selection to here
+        if (const int w = pdfText_.wordAt(pp.page, pp.x, pp.y, true); w >= 0) {
+            selB_ = w;
+            pdfKeepSel_ = true;
+            drag_ = Drag::PdfSelect;
+            dirty_ = true;
+            return;
+        }
     pdfBox_ = {pp.page, pp.x, pp.y, 0, 0};
     if (pdfTool_ == PdfTool::Note) {
         noteEdit_ = 0;
@@ -160,7 +178,7 @@ void App::pdfDragMove(float x, float y) {
 
 void App::pdfRelease() {
     if (drag_ == Drag::PdfSelect) {
-        if (!pdfDragged_) selA_ = selB_ = -1;
+        if (!pdfDragged_ && !pdfKeepSel_) selA_ = selB_ = -1;
         else if (pdfTool_ == PdfTool::Highlight || pdfTool_ == PdfTool::Underline || pdfTool_ == PdfTool::Strike) pdfMarkSelection(pdfTool_);
     } else if (drag_ == Drag::PdfBox) {
         PdfText::Hit b = pdfBox_;
@@ -183,7 +201,14 @@ void App::pdfMarkSelection(PdfTool tool) {
 
 void App::pdfCopy() {
     std::string text;
-    if (selA_ >= 0 && pdfText_.loaded()) text = pdfText_.rangeText(selA_, selB_);
+    if (selA_ >= 0 && pdfText_.loaded()) {
+        text = pdfText_.rangeText(selA_, selB_);
+        if (selA_ == selB_) {   // one word: without the punctuation around it
+            constexpr std::string_view kPunct = ".,;:!?()[]{}\"'";
+            const auto a = text.find_first_not_of(kPunct), b = text.find_last_not_of(kPunct);
+            if (a != std::string::npos) text = text.substr(a, b - a + 1);
+        }
+    }
     else if (PdfMark* m = ann_.find(selMark_)) text = m->note.empty() ? m->quote : m->note;
     if (text.empty()) return;
     win_.setClipboard(text);

@@ -741,7 +741,7 @@ void App::drawDialog() {
         dl_.ring(font_, r.x, r.y, r.w, r.h, theme::pillEdge, std::round(14 * s), std::max(1.0f, std::round(0.8f * s)));
         p.label(r.x + std::round(24 * s), r.y + std::round(18 * s), uiH(), "Keyboard shortcuts", theme::text);
         static constexpr std::array<std::pair<std::string_view, std::string_view>, 32> keys = {{
-            {"Ctrl+Enter / F5", "Compile"}, {"Ctrl+Alt+J", "Jump from the source to the PDF"}, {"Double-click in the PDF", "Jump from the PDF to the source"},
+            {"Ctrl+Enter / F5", "Compile"}, {"Ctrl+Alt+J", "Jump from the source to the PDF"}, {"Ctrl+click in the PDF", "Jump from the PDF to the source"}, {"Double / triple click in the PDF", "Select a word / a paragraph"},
             {"Ctrl+S", "Save"}, {"Ctrl+Shift+S", "Save all"}, {"Ctrl+O", "Open folder"}, {"Ctrl+Alt+O", "Open file"},
             {"Ctrl+N", "New file"}, {"Ctrl+Shift+N", "New from template"}, {"Ctrl+W", "Close tab"}, {"Ctrl+Tab", "Next tab"},
             {"Ctrl+Alt+P", "Show or hide the PDF"}, {"Ctrl+J", "Problems and log"},

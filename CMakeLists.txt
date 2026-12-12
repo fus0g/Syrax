@@ -39,7 +39,7 @@ elseif(EXISTS ${CMAKE_SOURCE_DIR}/../darksister/CMakeLists.txt)
 endif()
 set(DARKSISTER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(DARKSISTER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-FetchContent_Declare(darksister GIT_REPOSITORY https://github.com/fus0g/darksister.git GIT_TAG v0.27.1)
+FetchContent_Declare(darksister GIT_REPOSITORY https://github.com/fus0g/darksister.git GIT_TAG v0.28.0)
 FetchContent_MakeAvailable(darksister)
 
 add_executable(Syrax src/main.cpp src/app/compat.c)

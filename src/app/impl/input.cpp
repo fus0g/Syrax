@@ -350,7 +350,7 @@ void App::onButton(Button b, bool pressed) {
         return;
     }
     // PDF
-    if (L_.pdfBody.contains(mx_, my_) && pages_.isOpen()) { pdfPress(pr.doubleClick); return; }
+    if (L_.pdfBody.contains(mx_, my_) && pages_.isOpen()) { pdfPress(); return; }
     // problems / log
     if (L_.panelBody.contains(mx_, my_)) {
         if (panelTab_ == 1 && !logLines_.empty()) {

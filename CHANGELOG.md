@@ -5,6 +5,13 @@ uses [Semantic Versioning](https://semver.org/). Each release's notes on GitHub 
 
 ## [Unreleased]
 
+### Changed
+- In the PDF, **double-click selects a word** and triple-click a paragraph; Shift+click extends a selection. Jumping to the source is **Ctrl+click** (or right-click > Jump to Source).
+
+### Fixed
+- Selecting and copying in a two-column PDF ran straight across both columns. Columns are now read one after the other.
+- Copied text is running text: the lines of a paragraph are joined, words hyphenated at a line end are put back together, paragraphs are separated by an empty line, and ligatures ("fi", "ff") are ordinary letters.
+
 ## [2.1.2] - 2026-12-12
 
 ### Fixed
