@@ -5,6 +5,9 @@ uses [Semantic Versioning](https://semver.org/). Each release's notes on GitHub 
 
 ## [Unreleased]
 
+### Fixed
+- An application-menu entry left by a copy run from a build folder or an archive kept hiding the installed package's entry (old program, old icon). The installed Syrax now removes the entry that copy wrote.
+
 ## [2.1.1] - 2026-12-12
 
 ### Fixed

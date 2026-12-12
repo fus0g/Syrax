@@ -154,11 +154,24 @@ void App::installDesktopEntry() {
     if (const char* x = std::getenv("XDG_DATA_HOME"); x && *x) data = x;
     else if (const char* h = std::getenv("HOME"); h && *h) data = fs::path(h) / ".local/share";
     else return;
-    // an installed package provides its own entry; do not shadow it
-    for (const char* sys : {"/usr/share/applications/syrax.desktop", "/usr/local/share/applications/syrax.desktop"})
-        if (fs::exists(sys, ec)) return;
     const fs::path exe = fs::read_symlink("/proc/self/exe", ec);
     if (ec || exe.empty()) return;
+    const fs::path desktop = data / "applications/syrax.desktop";
+    const fs::path stamp = data / "icons/hicolor/.syrax-icon-rev";
+    // an installed package provides its own entry; do not shadow it
+    for (const char* prefix : {"/usr", "/usr/local"}) {
+        if (!fs::exists(fs::path(prefix) / "share/applications/syrax.desktop", ec)) continue;
+        // A copy run earlier from a build folder or an archive may have written one of its own, which would hide the package's for
+        // good. The installed program removes it; only what this function wrote (its stamp and its wording) is touched.
+        const std::string own = readFile(desktop.string()).value_or("");
+        if (exe == fs::path(prefix) / "bin/syrax" && fs::exists(stamp, ec) && own.find("\nComment=Offline LaTeX editor\n") != std::string::npos) {
+            fs::remove(desktop, ec);
+            for (const int size : {48, 128, 256}) fs::remove(data / "icons/hicolor" / std::format("{}x{}", size, size) / "apps/syrax.png", ec);
+            fs::remove(stamp, ec);
+            fs::last_write_time(data / "icons/hicolor", fs::file_time_type::clock::now(), ec);
+        }
+        return;
+    }
 
     std::string quoted;   // the Exec line: quoted, with " ` $ and \ escaped
     for (const char c : exe.string()) { if (c == '"' || c == '`' || c == '$' || c == '\\') quoted += '\\'; quoted += c; }
@@ -166,7 +179,6 @@ void App::installDesktopEntry() {
         "[Desktop Entry]\nType=Application\nName=Syrax\nGenericName=LaTeX Editor\nComment=Offline LaTeX editor\n"
         "Exec=\"" + quoted + "\" %F\nIcon=syrax\nTerminal=false\nCategories=Office;Publishing;TextEditor;Development;\n"
         "MimeType=text/x-tex;\nStartupWMClass=syrax\nStartupNotify=true\n";
-    const fs::path desktop = data / "applications/syrax.desktop";
     bool changed = false;
     if (auto cur = readFile(desktop.string()); !cur || *cur != entry) {
         fs::create_directories(desktop.parent_path(), ec);
@@ -174,7 +186,6 @@ void App::installDesktopEntry() {
     }
 
     constexpr std::string_view kIconRev = "dragon-1";   // bump when the drawing changes
-    const fs::path stamp = data / "icons/hicolor/.syrax-icon-rev";
     const bool fresh = readFile(stamp.string()).value_or("") == kIconRev;
     for (const int size : {48, 128, 256}) {
         const fs::path png = data / "icons/hicolor" / std::format("{}x{}", size, size) / "apps/syrax.png";
