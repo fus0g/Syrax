@@ -5,6 +5,8 @@ uses [Semantic Versioning](https://semver.org/). Each release's notes on GitHub 
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-12
+
 ### Fixed
 - Installing an update failed with "The download address is not in the Syrax repository" in every release up to 2.1.0.
 
