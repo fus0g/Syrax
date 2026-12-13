@@ -222,7 +222,7 @@ bool App::pdfKey(const KeyEvent& k) {
         switch (k.ch) {
             case 'c': pdfCopy(); return true;
             case 'z': if (ann_.undo()) { selMark_ = 0; pdfSaveMarks(); } return true;
-            case 'f': command("pdf-find"); return true;
+            case 'f': if (k.shift) return false; command("pdf-find"); return true;   // Ctrl+Shift+F searches the project
             case 'g': openPrompt(PromptKind::PdfGoto, ""); return true;
             case 'a': {
                 const int page = view_.currentPage();
@@ -330,7 +330,7 @@ void App::pdfMenuCommand(int id) {
         const std::size_t i = static_cast<std::size_t>(id - MPdfJump0);
         if (i < pdfListIds_.size()) if (PdfMark* m = ann_.find(pdfListIds_[i])) {
             selMark_ = m->id;
-            pdfFocus_ = true;
+            setFocus(Focus::Pdf);
             view_.scrollToPoint(m->page, m->rects.front().y);
             if (m->orphan) setMessage("The marked text is no longer in the document: " + shorten(m->quote, 60), true, 6);
         }

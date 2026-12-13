@@ -66,6 +66,7 @@ bool Compiler::start(const std::string& texFile, const std::string& name) {
     if (engine.empty()) { error_ = "The Tectonic TeX engine was not found. Open Tools > Check Tools... to download it."; return false; }
     std::error_code ec;
     fs::create_directories(outDir_, ec);
+    hadLog_ = fs::exists((fs::path(outDir_) / fs::path(tex_).stem()).string() + ".log", ec);
     darksister::ProcessOptions o;
     o.argv = {engine, "-Z", "continue-on-errors", "--synctex", "--keep-intermediates", "--keep-logs", "--outdir", outDir_, texFile};
     o.cwd = fs::path(texFile).parent_path().string();
@@ -110,7 +111,9 @@ std::optional<CompileResult> Compiler::poll() {
     if (fs::exists(base.string() + ".synctex.gz", ec)) r.synctex = base.string() + ".synctex.gz";
     else if (fs::exists(base.string() + ".synctex", ec)) r.synctex = base.string() + ".synctex";
     r.success = *code == 0 && !r.pdf.empty();
-    r.fontsLostAt = lostFonts((fs::path(outDir_) / fs::path(tex_).stem()).string() + ".log", tex_);
+    const std::string logFile = (fs::path(outDir_) / fs::path(tex_).stem()).string() + ".log";
+    r.fontsLostAt = lostFonts(logFile, tex_);
+    if (!hadLog_) fs::remove(logFile, ec);   // --keep-logs is only for that check; the project folder gets no new file
     proc_.reset();
     return r;
 }

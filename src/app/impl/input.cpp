@@ -77,15 +77,62 @@ void App::onKey(const KeyEvent& k) {
         return;
     }
     if (dialog_ != DialogKind::None) { dialogKey(k); return; }
-    if (promptKind_ != PromptKind::None && promptKey(k)) return;
-    if (pdfFocus_ && pdfShown_ && pages_.isOpen() && pdfKey(k)) return;
-    if (sidebar_ && sideView_ == 3 && refTab_ == 0 && helpFocus_ && helpKey(k)) return;
-    if (sidebar_ && sideView_ == 1 && sFocus_ >= 0 && searchKey(k)) return;
-    if (sidebar_ && sideView_ == 2 && gitMsgFocus_ && gitMsgKey(k)) return;
+    const Focus f = keyFocus();
+    switch (f) {
+        case Focus::Prompt: if (promptKey(k)) return; break;
+        case Focus::Pdf:
+            if (k.key == Key::Escape && promptKind_ == PromptKind::PdfFind) { closePrompt(); return; }
+            if (pdfKey(k)) return;
+            break;
+        case Focus::Help: if (helpKey(k)) return; break;
+        case Focus::Search: if (searchKey(k)) return; break;
+        case Focus::GitMsg: if (gitMsgKey(k)) return; break;
+        case Focus::Editor: break;
+    }
     if (shortcut(k)) return;
-    if (pdfFocus_ && pdfShown_ && pages_.isOpen()) return;   // the source is never edited while the PDF has the keyboard
+    // Only the editor types into the source. The prompt bar still passes Ctrl keys on (Ctrl+Z after a Replace).
+    if (f != Focus::Editor && !(f == Focus::Prompt && k.ctrl)) return;
     if (compOpen_ && completionKey(k)) return;
+    if (k.key == Key::Escape && promptKind_ != PromptKind::None) { closePrompt(); return; }
     editorKey(k);
+}
+
+Focus App::keyFocus() const {
+    bool there = true;
+    switch (focus_) {
+        case Focus::Editor: break;
+        case Focus::Pdf: there = pdfShown_ && pages_.isOpen(); break;
+        case Focus::Prompt: there = promptKind_ != PromptKind::None && !prompt_.empty(); break;
+        case Focus::Help: there = sidebar_ && sideView_ == 3 && refTab_ == 0; break;
+        case Focus::Search: there = sidebar_ && sideView_ == 1; break;
+        case Focus::GitMsg: there = sidebar_ && sideView_ == 2 && gitRoot_.has_value() && gitSub_ == 0; break;
+    }
+    return there ? focus_ : Focus::Editor;
+}
+
+void App::setFocus(Focus f) {
+    if (f != Focus::Editor) closeCompletion();
+    focus_ = f;
+    caretOn_ = true;
+    blinkAt_ = Clock::now();
+    dirty_ = true;
+}
+
+// Called for every press that is not on a menu, a dialog or a scrollbar. The title bar, the status bar, the activity bar and
+// the dividers do not take the keyboard. Fields in the sidebar take it themselves, after this has handed it to the editor.
+void App::focusAt(float x, float y) {
+    if (promptKind_ != PromptKind::None && L_.prompt.contains(x, y)) setFocus(Focus::Prompt);
+    else if (L_.pdf.contains(x, y)) setFocus(Focus::Pdf);
+    else if (L_.island.contains(x, y) || L_.side.contains(x, y) || L_.panel.contains(x, y)) setFocus(Focus::Editor);
+}
+
+void App::pressInPrompt() {
+    for (const auto& [box, i] : promptBoxes_) {
+        if (!box.contains(mx_, my_) || i >= static_cast<int>(prompt_.size())) continue;
+        promptActive_ = i;
+        fieldPress(prompt_[static_cast<std::size_t>(i)], box.x + 4 * S());
+        return;
+    }
 }
 
 // Enter after \begin{x} also writes \end{x}; Enter at the end of an \item starts the next one.
@@ -226,7 +273,7 @@ void App::onMove(float x, float y) {
             pdfW_ = std::clamp((x - L_.margin * 1.5f - dragOffX_) / S(), 240.0f, 1600.0f);
             break;
         }
-        case Drag::Bar: dragBar(y); break;
+        case Drag::Bar: if (barIdx_ >= 0 && barIdx_ < static_cast<int>(bars_.size())) dragBar(bars_[static_cast<std::size_t>(barIdx_)].horizontal ? x : y); break;
         case Drag::OutlineSplit: outlinePct_ = std::clamp((L_.side.bottom() - y - dragOffY_) / std::max(1.0f, L_.side.h) * 100, 15.0f, 70.0f); break;
         case Drag::GapPanel: panelH_ = std::clamp((static_cast<float>(physical(hLog_, scale_)) - (L_.status.h) - y - dragOffY_) / S(), 90.0f, 800.0f); break;
         case Drag::PdfSelect: case Drag::PdfBox: pdfDragMove(x, y); break;
@@ -292,8 +339,8 @@ void App::onButton(Button b, bool pressed) {
     if (b == Button::Left) {
         if (const Edge e = edgeAt(mx_, my_); e != Edge::None) { win_.startResize(e); return; }
     }
-    pdfFocus_ = L_.pdf.contains(mx_, my_);   // keys go to where the last press was
-    if (b == Button::Left && pressBar()) return;
+    if (b == Button::Left && pressBar()) return;   // dragging a scrollbar leaves the keyboard where it is
+    focusAt(mx_, my_);
     const auto pr = hits_.press(mx_, my_);
     if (b == Button::Right) {
         if (L_.pdfBody.contains(mx_, my_) && pages_.isOpen()) { openPdfMenu(mx_, my_); return; }
@@ -318,6 +365,7 @@ void App::onButton(Button b, bool pressed) {
     }
     // chrome buttons
     if (pr.id >= 0) { click(pr.id, pr.doubleClick); return; }
+    if (promptKind_ != PromptKind::None && L_.prompt.contains(mx_, my_)) { pressInPrompt(); return; }
     // the title bar drags the window
     if (L_.title.contains(mx_, my_)) {
         if (pr.doubleClick || clicks_.press(mx_, my_, S()) == 2) win_.toggleMaximize();
@@ -366,7 +414,6 @@ void App::onButton(Button b, bool pressed) {
 }
 
 void App::click(int id, bool) {
-    if (id != BHelpField) helpFocus_ = false;
     if (id >= BHelpRow0 && id < BHelpRow0 + 5000) { insertHelp(id - BHelpRow0); return; }
     if (id >= BPdfTool0 && id < BPdfList) { pdfToolClick(id); return; }
     if (id >= BSymbol0 && id < BImgRow0) {
@@ -409,9 +456,9 @@ void App::click(int id, bool) {
         case BLogo: mbarToggle(); break;
         case BActFiles: case BActSearch: case BActGit: case BActRef: {
             const int v = id - BActFiles;
-            if (sidebar_ && sideView_ == v) { sidebar_ = false; sFocus_ = -1; gitMsgFocus_ = false; }
+            if (sidebar_ && sideView_ == v) { sidebar_ = false; setFocus(Focus::Editor); }
             else if (v == 1) openSearch(false);
-            else { sidebar_ = true; sideView_ = v; sFocus_ = -1; gitMsgFocus_ = false; if (v == 2) { gitNextPoll_ = {}; if (!gitRoot_) gitDetect(); } }
+            else { sidebar_ = true; sideView_ = v; setFocus(v == 3 && refTab_ == 0 ? Focus::Help : Focus::Editor); if (v == 2) { gitNextPoll_ = {}; if (!gitRoot_) gitDetect(); } }
             break;
         }
         case BActBuild: case BActProblems: {
@@ -420,9 +467,9 @@ void App::click(int id, bool) {
             break;
         }
         case BActPdf: pdfShown_ = !pdfShown_; break;
-        case BRefTabHelp: refTab_ = 0; break;
+        case BRefTabHelp: refTab_ = 0; setFocus(Focus::Help); break;
         case BRefTabSymbols: refTab_ = 1; break;
-        case BHelpField: helpFocus_ = true; fieldPress(helpQuery_, L_.sideList.x + 20 * S()); break;
+        case BHelpField: setFocus(Focus::Help); fieldPress(helpQuery_, L_.sideList.x + 20 * S()); break;
         case BOutlineHead: outlineOpen_ = !outlineOpen_; break;
         case BMenuFile: case BMenuView: case BMenuInsert: case BMenuTools: case BMenuEdit: case BMenuHelp: {
             if (menu_.open && menuKind_ == id) { menu_.open = false; mbar_.active = -1; break; }
@@ -453,11 +500,11 @@ void App::click(int id, bool) {
         case BNewDoc: command("new-untitled"); break;
         case BTemplates: command("templates"); break;
         case BPromptClose: closePrompt(); break;
-        case BFindNext: findStep(true); break;
-        case BFindPrev: findStep(false); break;
-        case BFindCase: matchCase_ = !matchCase_; break;
-        case BReplaceOne: replaceOne(); break;
-        case BReplaceAll: replaceAll(); break;
+        case BFindNext: setFocus(Focus::Prompt); findStep(true); break;
+        case BFindPrev: setFocus(Focus::Prompt); findStep(false); break;
+        case BFindCase: setFocus(Focus::Prompt); matchCase_ = !matchCase_; break;
+        case BReplaceOne: setFocus(Focus::Prompt); replaceOne(); break;
+        case BReplaceAll: setFocus(Focus::Prompt); replaceAll(); break;
         default: break;
     }
     dirty_ = true;
@@ -477,7 +524,7 @@ void App::onScroll(float dxPx, float dyPx, int stepsX, int stepsY) {
     if (L_.sideList.contains(mx_, my_)) { float& sc = sideView_ == 0 ? treeScroll_ : refTab_ == 0 ? helpScroll_ : symScroll_; sc = std::max(0.0f, sc + dy); return; }
     if (L_.pdfBody.contains(mx_, my_) && pages_.isOpen()) {
         if (win_.ctrlDown()) view_.zoomBy(dy < 0 ? 1.1f : 1 / 1.1f, mx_, my_);
-        else { view_.scroll += dy; view_.scrollX += dx; view_.clamp(); }
+        else { if (win_.shiftDown()) view_.scrollX += dy; else view_.scroll += dy; view_.scrollX += dx; view_.clamp(); }
         return;
     }
     if (L_.panelBody.contains(mx_, my_)) {
@@ -487,8 +534,8 @@ void App::onScroll(float dxPx, float dyPx, int stepsX, int stepsY) {
     }
     if (TextDocument* d = doc(); d && L_.editor.contains(mx_, my_)) {
         if (win_.ctrlDown()) { command(dy < 0 ? "font-bigger" : "font-smaller"); return; }
-        d->targetY = std::clamp(d->targetY + dy, 0.0f, maxScroll(*d));
-        if (win_.shiftDown()) d->scrollX = std::max(0.0f, d->scrollX + dy); else d->scrollX = std::max(0.0f, d->scrollX + dx);
+        if (win_.shiftDown()) d->scrollX += dy; else d->targetY = std::clamp(d->targetY + dy, 0.0f, maxScroll(*d));
+        d->scrollX = std::clamp(d->scrollX + dx, 0.0f, maxScrollX(*d));
     }
 }
 
@@ -498,24 +545,29 @@ bool App::pressBar() {
     const float s = S();
     for (std::size_t i = bars_.size(); i-- > 0;) {
         const auto& b = bars_[i];
-        if (mx_ < b.x - 6 * s || mx_ > b.x + b.w + 6 * s || my_ < b.y || my_ > b.y + b.h) continue;
-        const Rect th = ui::scrollThumb(b.x, b.w, b.y, b.h, b.extent, *b.scroll, b.max, b.minH);
+        const float slackX = b.horizontal ? 0 : 6 * s, slackY = b.horizontal ? 6 * s : 0;
+        if (mx_ < b.x - slackX || mx_ > b.x + b.w + slackX || my_ < b.y - slackY || my_ > b.y + b.h + slackY) continue;
+        // a horizontal bar is a vertical one with the axes swapped
+        const float at = b.horizontal ? mx_ : my_, start = b.horizontal ? b.x : b.y;
+        const Rect th = b.horizontal ? ui::scrollThumb(b.y, b.h, b.x, b.w, b.extent, *b.scroll, b.max, b.minH)
+                                     : ui::scrollThumb(b.x, b.w, b.y, b.h, b.extent, *b.scroll, b.max, b.minH);
         barIdx_ = static_cast<int>(i);
-        barGrab_ = my_ >= th.y && my_ <= th.bottom() ? my_ - th.y : th.h / 2;   // on the thumb: keep the grip; on the track: centre it
+        barGrab_ = at >= start && at >= th.y && at <= th.bottom() ? at - th.y : th.h / 2;   // on the thumb: keep the grip; on the track: centre it
         drag_ = Drag::Bar;
-        dragBar(my_);
+        dragBar(at);
         return true;
     }
     return false;
 }
 
-void App::dragBar(float y) {
+void App::dragBar(float at) {
     if (barIdx_ < 0 || barIdx_ >= static_cast<int>(bars_.size())) return;
     const auto& b = bars_[static_cast<std::size_t>(barIdx_)];
-    const Rect th = ui::scrollThumb(b.x, b.w, b.y, b.h, b.extent, 0, b.max, b.minH);
-    const float range = std::max(1.0f, b.h - th.h);
-    *b.scroll = std::clamp((y - barGrab_ - b.y) / range, 0.0f, 1.0f) * b.max;
-    if (b.scroll == &view_.scroll) view_.clamp();
+    const float start = b.horizontal ? b.x : b.y, len = b.horizontal ? b.w : b.h;
+    const Rect th = b.horizontal ? ui::scrollThumb(b.y, b.h, b.x, b.w, b.extent, 0, b.max, b.minH) : ui::scrollThumb(b.x, b.w, b.y, b.h, b.extent, 0, b.max, b.minH);
+    const float range = std::max(1.0f, len - th.h);
+    *b.scroll = std::clamp((at - barGrab_ - start) / range, 0.0f, 1.0f) * b.max;
+    if (b.scroll == &view_.scroll || b.scroll == &view_.scrollX) view_.clamp();
     dirty_ = true;
 }
 

@@ -590,7 +590,7 @@ void App::drawHelp() {
     fill(r.x, r.y, r.w, top, theme::sideBg);
     const Rect field{r.x + 10 * s, r.y + std::round(6 * s), r.w - 20 * s, fh};
     hits_.add(field, BHelpField);
-    drawField(field, helpQuery_, helpFocus_, "Search LaTeX: bold, table, figure, \\frac ...", 10 * s);
+    drawField(field, helpQuery_, keyFocus() == Focus::Help, "Search LaTeX: bold, table, figure, \\frac ...", 10 * s);
     fill(r.x, list.bottom(), r.w, footH, theme::sideBg);
     fill(r.x + 8 * s, list.bottom(), r.w - 16 * s, 1, Color::rgb(0xffffff, 12));
     for (std::size_t k = 0; (k = hint.find("\xC2\xB6", k)) != std::string::npos;) hint.replace(k, 2, " \xE2\x8F\x8E ");   // ¶ shown as a return mark
@@ -599,7 +599,7 @@ void App::drawHelp() {
 }
 
 bool App::helpKey(const KeyEvent& k) {
-    if (k.key == Key::Escape) { helpFocus_ = false; return true; }
+    if (k.key == Key::Escape) { setFocus(Focus::Editor); return true; }
     if (k.key == Key::Enter) { if (!helpResults_.empty()) insertHelp(helpResults_.front()); return true; }
     if (k.key >= Key::F1) return false;
     if (k.ctrl && !LineEdit::wants(k)) return false;
@@ -610,6 +610,7 @@ void App::insertHelp(int entry) {
     const auto& all = help::entries();
     if (entry < 0 || entry >= static_cast<int>(all.size()) || !doc()) { setMessage("Open a LaTeX file to insert code", false, 2); return; }
     insertSnippet(help::insertion(all[static_cast<std::size_t>(entry)]));
+    setFocus(Focus::Editor);   // the cursor is in the new code: typing fills it in
 }
 
 void App::drawSymbols() {
@@ -779,7 +780,7 @@ void App::drawEditor(TextDocument& d) {
     view.textX = L_.textX;
     view.cell = cell;
     view.lineH = line;
-    view.active = focused_ && !(pdfFocus_ && pdfShown_ && pages_.isOpen()) && promptKind_ == PromptKind::None && dialog_ == DialogKind::None;
+    view.active = focused_ && keyFocus() == Focus::Editor && dialog_ == DialogKind::None;
     if (caretOn_ && view.active) view.caret = caret_.caret(d);
     view.lineBackground = [&](int ln, float y) {
         if (!finding) return;
@@ -843,6 +844,11 @@ void App::drawEditor(TextDocument& d) {
             const float w = (drag_ == Drag::Scrollbar ? 10.0f : 7.0f) * s;
             p.scrollbar(ui::scrollThumb(e.right() - w - 4 * s, w, e.y, e.h, maxS + e.h, sy, maxS, 24 * s));
         }
+        if (const float maxX = maxScrollX(d); maxX > 0) {   // long lines: a bar under the text
+            const float x0 = L_.textX, len = (L_.minimap.w > 0 ? L_.minimap.x - 4 * s : e.right() - 16 * s) - x0, h = 7 * s, y = e.bottom() - h - 3 * s;
+            p.scrollbar(ui::scrollThumbH(y, h, x0, len, maxX + L_.textW, d.scrollX, maxX, 24 * s));
+            regBarH(y, h, x0, len, maxX + L_.textW, maxX, &d.scrollX, 24 * s);
+        }
     }
     // the file type of a document the engine cannot compile: say so quietly
     if (d.lang == nullptr && d.buf.lineCount() == 1 && d.buf.line(0).empty() && !d.path.empty()) {
@@ -900,6 +906,10 @@ void App::drawPdfIsland() {
     view_.draw(p, pages_, pics_, theme::pdfBg, all);
     pdfDrawMarks();
     regBar(view_.area.right() - 9 * s, 5 * s, view_.area.y, view_.area.h, view_.contentHeight(), view_.maxScroll(), &view_.scroll, 24 * s);
+    {   // zoomed past the width of the pane (PdfView draws the thumb; this makes it grabbable)
+        const Rect t = view_.trackX();
+        regBarH(t.y, t.h, t.x, t.w, view_.area.w + view_.maxScrollX(), view_.maxScrollX(), &view_.scrollX, 24 * s);
+    }
 }
 
 // ------------------------------------------------------------------------------------------------ problems and log
@@ -1043,7 +1053,6 @@ void App::drawPrompt() {
     ui::PromptStyle ps{.bg = theme::panelBg, .border = theme::border, .text = theme::text, .dim = theme::dim, .accent = theme::accent, .caret = theme::caret};
     fill(L_.prompt, theme::panelBg);
     fill(L_.prompt.x, L_.prompt.y, L_.prompt.w, 1, Color::rgb(0xffffff, 14));
-    const int isz = std::max(12, static_cast<int>(std::round(uiH() * 0.9f)));
     const std::function<float(int)> rightPad = [&](int i) {
         if (promptKind_ == PromptKind::Find || promptKind_ == PromptKind::Replace)
             return i == 0 ? std::round(150 * s) + (uiW("00 matches") * 0) : (promptKind_ == PromptKind::Replace ? std::round(150 * s) : 0.0f);
@@ -1091,9 +1100,8 @@ void App::drawPrompt() {
             p.labelRight(x, row.y, row.h, promptError_, theme::warning);
         }
     };
-    const auto boxes = ui::drawPromptBar(p, L_.prompt, L_.rowH, prompt_, promptActive_, caretOn_, ps, rightPad, trailing);
-    (void)boxes;
-    (void)isz;
+    // without the keyboard the bar shows no caret and no highlighted row
+    promptBoxes_ = ui::drawPromptBar(p, L_.prompt, L_.rowH, prompt_, keyFocus() == Focus::Prompt ? promptActive_ : -1, caretOn_ && focused_, ps, rightPad, trailing);
 }
 
 }  // namespace syrax

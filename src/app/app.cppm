@@ -107,6 +107,8 @@ struct Tab {
 
 // Where the update notification is (impl/updates.cpp).
 enum class UpdateStage { Off, Checking, UpToDate, Failed, Available, Downloading, Installing, Terminal, Done };
+// Who has the keyboard. Exactly one place at a time: the last thing the user clicked or opened.
+enum class Focus { Editor, Pdf, Prompt, Help, Search, GitMsg };
 enum class PromptKind { None, Find, Replace, GotoLine, NewFile, NewFolder, Rename, PdfFind, PdfNote, PdfGoto };
 enum class DialogKind { None, NewProject, Confirm, Message, Shortcuts, Table, Figure, WordCount, Projects, Tools };
 
@@ -218,6 +220,7 @@ private:
     float cw() const { return font_.cellW(); }
     float uiW(std::string_view t) { return font_.uiWidth(t); }
     float maxScroll(darksister::TextDocument& d) const;
+    float maxScrollX(const darksister::TextDocument& d);
     void clampScroll(darksister::TextDocument& d);
     void ensureCursorVisible(darksister::TextDocument& d);
     darksister::Pos posAt(darksister::TextDocument& d, float x, float y);
@@ -271,6 +274,11 @@ private:
 
     // ------------------------------------------------------------ input.cpp
     void onKey(const darksister::KeyEvent& k);
+    Focus keyFocus() const;             // focus_, or the editor when its owner is no longer on screen
+    void setFocus(Focus f);
+    void focusAt(float x, float y);     // a press moves the keyboard to what was pressed
+    void pressInPrompt();
+    void updateTitle();
     void onButton(darksister::Button b, bool pressed);
     void onMove(float x, float y);
     void onScroll(float dxPx, float dyPx, int stepsX, int stepsY);
@@ -414,7 +422,7 @@ private:
     std::string annFile_;
     std::uint64_t pdfTextGen_ = 0;
     int pdfColor_ = 0, selA_ = -1, selB_ = -1, selMark_ = 0, noteEdit_ = 0;
-    bool pdfFocus_ = false, pdfDragged_ = false;
+    bool pdfDragged_ = false;
     float pdfPressX_ = 0, pdfPressY_ = 0, pdfMenuX_ = 0, pdfMenuY_ = 0;
     darksister::PdfText::Hit pdfBox_{}, noteAt_{}, pdfMenuAt_{};
     std::vector<int> pdfListIds_;
@@ -440,17 +448,18 @@ private:
     // sidebar sections, analysis
     int refTab_ = 0;                                      // the Reference view: 0 LaTeX help, 1 symbols
     // Scrollbars of the lists, registered while drawing so that they can be grabbed (thumb: drag; track: jump).
-    struct ScrollReg { float x, w, y, h, extent, max, minH; float* scroll; };
+    struct ScrollReg { float x, w, y, h, extent, max, minH; float* scroll; bool horizontal; };
     std::vector<ScrollReg> bars_;
     int barIdx_ = -1;
     float barGrab_ = 0;
-    void regBar(float x, float w, float y, float h, float extent, float max, float* scroll, float minH) { if (max > 0) bars_.push_back({x, w, y, h, extent, max, minH, scroll}); }
+    void regBar(float x, float w, float y, float h, float extent, float max, float* scroll, float minH) { if (max > 0) bars_.push_back({x, w, y, h, extent, max, minH, scroll, false}); }
+    // A horizontal one: the track starts at (x, y), is `len` long and `thick` high.
+    void regBarH(float y, float thick, float x, float len, float extent, float max, float* scroll, float minH) { if (max > 0) bars_.push_back({x, len, y, thick, extent, max, minH, scroll, true}); }
     bool pressBar();
     void dragBar(float y);
     bool outlineOpen_ = true;                             // the outline under the file tree
     float outlinePct_ = 40;                               // its share of the sidebar height
     darksister::LineEdit helpQuery_;
-    bool helpFocus_ = false;
     float helpScroll_ = 0, helpMax_ = 0;
     std::vector<int> helpResults_;
     std::string helpFor_ = "\x01";
@@ -540,7 +549,7 @@ private:
     struct SRow { int file, match; };
     struct SHit { Rect r; int kind; };
     darksister::LineEdit sQuery_, sReplace_, sInclude_, sExclude_;
-    int sFocus_ = -1;                                     // 0 query, 1 replace, 2 include, 3 exclude
+    int sField_ = 0;                                      // the field that has the keyboard when focus_ is Search: 0 query, 1 replace, 2 include, 3 exclude
     bool sCase_ = false, sWord_ = false, sRegex_ = false, sFilters_ = false;
     std::vector<darksister::projsearch::FileResult> sRes_;
     std::vector<SRow> sRows_;
@@ -585,7 +594,6 @@ private:
     struct GitHit { Rect r; int kind = 0, sec = 0, idx = 0; };
     std::vector<GitHit> gitHits_;
     darksister::LineEdit gitMsg_;
-    bool gitMsgFocus_ = false;
     float gitScroll_ = 0, gitMax_ = 0;
     std::string gitDiscardArm_;
     Clock::time_point gitDiscardAt_{};
@@ -624,7 +632,7 @@ private:
     void gLine(float x0, float y0, float x1, float y1, Color c, float w);
     void drawGitView();
     void drawGitChanges(const Rect& body);
-    void drawGitHeader(const Rect& body, float headH);
+    void drawGitHeader(const Rect& body, float headH, float buttonsY);
     void drawGitHistory(const Rect& body);
     void drawGitBranches(const Rect& body);
     float outlineScroll_ = 0, symScroll_ = 0;
@@ -665,6 +673,13 @@ private:
     int menuKind_ = 0;                       // which menu is open (BMenuFile, BMenuView, 0 = tree context)
     std::string menuTarget_;
     std::vector<std::string> mainChoices_;                 // path the tree context menu is about
+    Focus focus_ = Focus::Editor;
+    std::vector<std::pair<Rect, int>> promptBoxes_;       // the fields of the prompt bar as last drawn
+    std::string title_ = "Syrax";                         // the window title as last set
+    float codeWidth_ = 0;                                 // the widest line of the current document, cached by version
+    const darksister::TextDocument* widthDoc_ = nullptr;
+    std::uint64_t widthVersion_ = 0;
+    std::string widthPath_;
     PromptKind promptKind_ = PromptKind::None;
     std::vector<darksister::ui::PromptField> prompt_;
     int promptActive_ = 0;

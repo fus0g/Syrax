@@ -5,9 +5,20 @@ uses [Semantic Versioning](https://semver.org/). Each release's notes on GitHub 
 
 ## [Unreleased]
 
+### Added
+- Horizontal scrollbars in the editor (long lines) and in the PDF (zoomed in).
+- The window is named after the project ("My Paper - Syrax") in the overview and task switcher.
+
 ### Fixed
 - A document written for pdfLaTeX that uses Times (IEEEtran, `\usepackage{times}`) lost all bold and italic without a word. Problems now says so and gives the line to add.
 - The IEEE template had this fault: its abstract was not bold.
+- The text cursor now follows what you click. A search field (LaTeX help, project search, commit message, find bar) kept the keyboard after you clicked back into the source; with the find bar open, everything typed went into it.
+- Project search did not run as you typed unless the folder was a git repository.
+- Keys such as Tab and the arrows in a sidebar field no longer edit the source behind it.
+- Ctrl+Shift+F with the PDF focused opened "Find in PDF" instead of the project search.
+- Clicking a field of the find / replace bar puts the caret in it.
+- Shift+wheel scrolls sideways only.
+- Source Control: the fetch, pull and push buttons no longer cover the "Branches" tab in a narrow sidebar.
 
 ## [2.3.0] - 2026-12-13
 

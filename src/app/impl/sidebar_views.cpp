@@ -77,12 +77,13 @@ projsearch::Options App::searchOptions() const {
 
 void App::openSearch(bool replace) {
     if (root_.empty()) { setMessage("Open a folder to search in it", false, 2.5f); return; }
-    sidebar_ = true; sideView_ = 1; gitMsgFocus_ = false;
+    sidebar_ = true; sideView_ = 1;
     if (TextDocument* d = doc(); d && d->hasSelection()) {
         const std::string t = d->selectedText();
         if (!t.empty() && t.find('\n') == std::string::npos && t != sQuery_.text) { sQuery_.set(t); scheduleSearch(); }
     }
-    sFocus_ = replace ? 1 : 0;
+    sField_ = replace ? 1 : 0;
+    setFocus(Focus::Search);
     sQuery_.selectAll();   // typing starts a new search; arrows keep editing the old one
     if (replace) sReplace_.place(sReplace_.text.size());
     dirty_ = true;
@@ -146,8 +147,7 @@ void App::searchOpenMatch(int fi, int mi) {
         const auto& m = f.matches[static_cast<std::size_t>(mi)];
         if (TextDocument* d = doc()) { d->select({m.line, m.col}, {m.line, m.col + m.len}); ensureCursorVisible(*d); caret_.doc = nullptr; }
     }
-    sFocus_ = -1;
-    dirty_ = true;
+    setFocus(Focus::Editor);
 }
 
 void App::searchReplace(int fi, int mi) {
@@ -185,15 +185,15 @@ void App::searchDismiss(int fi, int mi) {
 bool App::searchKey(const KeyEvent& k) {
     LineEdit* boxes[4] = {&sQuery_, &sReplace_, &sInclude_, &sExclude_};
     auto visible = [&](int i) { return i < 2 || sFilters_; };
-    if (k.key == Key::Escape) { sFocus_ = -1; return true; }
+    if (k.key == Key::Escape) { setFocus(Focus::Editor); return true; }
     if (k.key == Key::Tab) {
-        int n = sFocus_;
+        int n = sField_;
         for (int step = 0; step < 4; ++step) { n = (n + (k.shift ? 3 : 1)) % 4; if (visible(n)) break; }
-        sFocus_ = n;
+        sField_ = n;
         return true;
     }
     if (k.key == Key::Enter) {
-        if (k.ctrl && sFocus_ == 1) { searchReplace(-1, -1); return true; }
+        if (k.ctrl && sField_ == 1) { searchReplace(-1, -1); return true; }
         startSearch();
         return true;
     }
@@ -204,28 +204,27 @@ bool App::searchKey(const KeyEvent& k) {
     }
     if (k.key >= Key::F1) return false;
     if (k.ctrl && !LineEdit::wants(k)) return false;   // application shortcuts keep working
-    if (sFocus_ < 0 || sFocus_ > 3) return false;
-    LineEdit& t = *boxes[sFocus_];
+    LineEdit& t = *boxes[std::clamp(sField_, 0, 3)];
     const std::string before = t.text;
     const bool used = t.key(k, [this] { return win_.clipboard(); }, [this](const std::string& c) { win_.setClipboard(c); });
-    if (used && t.text != before && sFocus_ != 1) scheduleSearch();
+    if (used && t.text != before && sField_ != 1) scheduleSearch();
     return used;
 }
 
 void App::searchClick() {
-    sFocus_ = -1;
     for (auto it = sHits_.rbegin(); it != sHits_.rend(); ++it) {
         if (!it->r.contains(mx_, my_)) continue;
         switch (it->kind) {
             case 1: case 2: case 3: case 4: {
-                sFocus_ = it->kind - 1;
-                LineEdit& t = sFocus_ == 0 ? sQuery_ : sFocus_ == 1 ? sReplace_ : sFocus_ == 2 ? sInclude_ : sExclude_;
+                sField_ = it->kind - 1;
+                setFocus(Focus::Search);
+                LineEdit& t = sField_ == 0 ? sQuery_ : sField_ == 1 ? sReplace_ : sField_ == 2 ? sInclude_ : sExclude_;
                 fieldPress(t, it->r.x + 10 * S());
                 break;
             }
-            case 5: sCase_ = !sCase_; startSearch(); sFocus_ = 0; break;
-            case 6: sWord_ = !sWord_; startSearch(); sFocus_ = 0; break;
-            case 7: sRegex_ = !sRegex_; startSearch(); sFocus_ = 0; break;
+            case 5: sCase_ = !sCase_; startSearch(); sField_ = 0; setFocus(Focus::Search); break;
+            case 6: sWord_ = !sWord_; startSearch(); sField_ = 0; setFocus(Focus::Search); break;
+            case 7: sRegex_ = !sRegex_; startSearch(); sField_ = 0; setFocus(Focus::Search); break;
             case 8: {
                 if (sTotal_ == 0) break;
                 const auto now = Clock::now();
@@ -355,7 +354,7 @@ void App::drawSearchView() {
         auto chipW = [&](std::string_view l) { return std::max(uiW(l) + 12 * s, std::round(26 * s)) + 2 * s; };
         const float reserve = chipW(".*") + chipW("ab") + chipW("Aa") + 10 * s;
         sHits_.push_back({qR, 1});
-        drawField(qR, sQuery_, sFocus_ == 0, "Search", reserve);
+        drawField(qR, sQuery_, keyFocus() == Focus::Search && sField_ == 0, "Search", reserve);
         float rp = qR.right() - 6 * s;
         rp = chip(rp, qR, ".*", sRegex_, 7);
         rp = chip(rp, qR, "ab", sWord_, 6);
@@ -365,7 +364,7 @@ void App::drawSearchView() {
         const float bw = std::round(fh - 6 * s);
         const Rect b{rR.right() - 3 * s - bw, rR.y + 3 * s, bw, rR.h - 6 * s};
         sHits_.push_back({rR, 2});
-        drawField(rR, sReplace_, sFocus_ == 1, "Replace", bw + 12 * s);
+        drawField(rR, sReplace_, keyFocus() == Focus::Search && sField_ == 1, "Replace", bw + 12 * s);
         sHits_.push_back({b, 8});
         const bool armed = Clock::now() - sReplaceArmAt_ < std::chrono::seconds(4);
         if (armed) fill(b, theme::accent.alpha(120), 5 * s);
@@ -375,8 +374,8 @@ void App::drawSearchView() {
     }
     if (sFilters_) {
         sHits_.push_back({iR, 3}); sHits_.push_back({eR, 4});
-        drawField(iR, sInclude_, sFocus_ == 2, "files to include (*.tex, chapters/**)", 10 * s);
-        drawField(eR, sExclude_, sFocus_ == 3, "files to exclude", 10 * s);
+        drawField(iR, sInclude_, keyFocus() == Focus::Search && sField_ == 2, "files to include (*.tex, chapters/**)", 10 * s);
+        drawField(eR, sExclude_, keyFocus() == Focus::Search && sField_ == 3, "files to exclude", 10 * s);
     }
     std::string sum;
     Color sc = theme::dim;
@@ -505,10 +504,10 @@ void App::gitUpdateDoc(TextDocument& d) {
 
 void App::gitTick(Clock::time_point now) {
     if (!jobs_.empty()) pollJobs();
+    if (sPending_ && now >= sRunAt_) startSearch();   // any folder can be searched, a git repository or not
     if (!gitRoot_) return;
     if (focused_ && now >= gitNextPoll_) { gitNextPoll_ = now + std::chrono::seconds(8); gitRefresh(); }
     if (TextDocument* d = doc()) gitUpdateDoc(*d);
-    if (sPending_ && now >= sRunAt_) startSearch();
 }
 
 void App::gitAction(std::function<git::Result(const fs::path&)> fn, std::string okMsg) {
@@ -539,7 +538,7 @@ void App::gitCommit() {
 }
 
 bool App::gitMsgKey(const KeyEvent& k) {
-    if (k.key == Key::Escape) { gitMsgFocus_ = false; return true; }
+    if (k.key == Key::Escape) { setFocus(Focus::Editor); return true; }
     if (k.key == Key::Enter) { gitCommit(); return true; }
     if (k.key >= Key::F1) return false;
     if (k.ctrl && !LineEdit::wants(k)) return false;
@@ -555,7 +554,6 @@ void App::gitOpenEntry(const git::Entry& e) {
 }
 
 void App::gitClick() {
-    gitMsgFocus_ = false;
     const GitHit* hit = nullptr;
     for (auto it = gitHits_.rbegin(); it != gitHits_.rend(); ++it)
         if (it->r.contains(mx_, my_)) { hit = &*it; break; }
@@ -569,7 +567,7 @@ void App::gitClick() {
         return nullptr;
     };
     switch (hit->kind) {
-        case 1: gitMsgFocus_ = true; fieldPress(gitMsg_, hit->r.x + 10 * S()); break;
+        case 1: setFocus(Focus::GitMsg); fieldPress(gitMsg_, hit->r.x + 10 * S()); break;
         case 2: gitCommit(); break;
         case 20: case 21: case 22: gitSub_ = hit->kind - 20; gitScroll_ = 0; break;
         case 30: gitAction([](const fs::path& r) { return git::fetch(r); }, "Fetched"); gitInvalidateLists(); break;
@@ -795,7 +793,7 @@ void App::drawGitChanges(const Rect& body) {
     const float bw = std::round(96 * s);
     const Rect field{body.x + 12 * s, body.y + 10 * s, body.w - 24 * s - bw - 10 * s, std::round(34 * s)};
     gitHits_.push_back({field, 1, 0, 0});
-    drawField(field, gitMsg_, gitMsgFocus_, gitBranch_.empty() || body.w < 520 * s ? "Commit message" : "Commit message  (Enter to commit to " + gitBranch_ + ")", 10 * s);
+    drawField(field, gitMsg_, keyFocus() == Focus::GitMsg, gitBranch_.empty() || body.w < 520 * s ? "Commit message" : "Commit message  (Enter to commit to " + gitBranch_ + ")", 10 * s);
     const Rect cb{field.right() + 10 * s, field.y, bw, field.h};
     gitHits_.push_back({cb, 2, 0, 0});
     const bool ready = !staged.empty() && !git::trim(gitMsg_.text).empty();
@@ -805,7 +803,7 @@ void App::drawGitChanges(const Rect& body) {
     (void)p;
 }
 
-void App::drawGitHeader(const Rect& body, float headH) {
+void App::drawGitHeader(const Rect& body, float headH, float buttonsY) {
     const float s = S();
     auto gp = painter();
     const auto tabRects = ui::pillTabs(gp, body.x + 10 * s, body.y, headH, {"Changes", "History", "Branches"}, gitSub_, (body.w < 560 * s ? 12 : 24), mx_, my_, theme::text, theme::dim);
@@ -819,7 +817,7 @@ void App::drawGitHeader(const Rect& body, float headH) {
     for (const auto& b : bs) {
         const int ip = std::max(12, static_cast<int>(std::round(uiH() * 0.95f)));
         const float w = compact ? static_cast<float>(ip) + 14 * s : uiW(b.label) + static_cast<float>(ip) + 28 * s;
-        const Rect r{rx - w, body.y + 5 * s, w, headH - 10 * s};
+        const Rect r{rx - w, body.y + buttonsY + 5 * s, w, headH - 10 * s};
         gitHits_.push_back({r, b.kind, 0, 0});
         ui::toolButton(gp, r, b.icon, b.label, compact, r.contains(mx_, my_), theme::dim, theme::text);
         rx -= w + 6 * s;
@@ -999,12 +997,17 @@ void App::drawGitView() {
     }
     gitEnsureLoaded();
     const float headH = std::round(uiH() + 20 * s);
-    const Rect content{body.x, body.y + headH, body.w, std::max(0.0f, body.h - headH)};
+    // fetch / pull / push go on a row of their own when the sidebar is too narrow to hold them beside the three tabs
+    const float tabsW = uiW("Changes") + uiW("History") + uiW("Branches") + 3 * 12 * s + 2 * 4 * s + 10 * s;
+    const float buttonsW = 3 * (std::max(12.0f, std::round(uiH() * 0.95f)) + 14 * s) + 2 * 6 * s + 10 * s;
+    const float buttonsY = body.w < 560 * s && tabsW + buttonsW > body.w ? headH - std::round(6 * s) : 0;
+    const float allH = headH + buttonsY;
+    const Rect content{body.x, body.y + allH, body.w, std::max(0.0f, body.h - allH)};
     if (gitSub_ == 0) drawGitChanges(content);
     else if (gitSub_ == 1) drawGitHistory(content);
     else drawGitBranches(content);
-    fill(body.x, body.y, body.w, headH, theme::sideBg);   // the header covers rows scrolled beneath it
-    drawGitHeader(body, headH);
+    fill(body.x, body.y, body.w, allH, theme::sideBg);   // the header covers rows scrolled beneath it
+    drawGitHeader(body, headH, buttonsY);
 }
 
 }  // namespace syrax

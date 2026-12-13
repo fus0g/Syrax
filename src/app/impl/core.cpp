@@ -195,8 +195,20 @@ int App::run(const Options& opt) {
     return 0;
 }
 
+// "Project - Syrax" in the overview and the task switcher; just "Syrax" without a project.
+void App::updateTitle() {
+    fs::path root = fs::path(root_).lexically_normal();
+    if (!root.has_filename()) root = root.parent_path();
+    const std::string name = root_.empty() ? std::string() : root.filename().string();
+    std::string title = name.empty() ? std::string("Syrax") : name + " - Syrax";
+    if (title == title_) return;
+    title_ = std::move(title);
+    win_.setTitle(title_);
+}
+
 bool App::update(Clock::time_point now, float dt) {
     bool animating = false;
+    updateTitle();
     updateTick(now);
     if (const auto g = spell_.generation(); g != spellGen_) { spellGen_ = g; dirty_ = true; }
     if (focused_ && now - blinkAt_ > std::chrono::milliseconds(530)) { caretOn_ = !caretOn_; blinkAt_ = now; dirty_ = true; }
@@ -468,7 +480,7 @@ void App::backwardSearch(float px, float py) {
             if (it->is_regular_file(ec) && it->path().filename() == f.filename()) { f = it->path(); break; }
         }
     }
-    if (fs::exists(f, ec) && openPath(f.lexically_normal().string(), src->line - 1)) pdfFocus_ = false;   // now one types in the source
+    if (fs::exists(f, ec) && openPath(f.lexically_normal().string(), src->line - 1)) setFocus(Focus::Editor);   // now one types in the source
 }
 
 // ------------------------------------------------------------------------------------------------ commands
@@ -616,6 +628,7 @@ void App::command(std::string_view c) {
         if (std::sscanf(std::string(c.substr(4)).c_str(), "%f:%f:%f", &x, &y0, &y1) == 3) { draw(); pics_.endFrame(); onMove(x, y0); onButton(Button::Left, true); onMove(x, (y0 + y1) / 2); onMove(x, y1); onButton(Button::Left, false); }
     }
     else if (c.starts_with("tool-pkg:")) toolsInstallPackages(std::string(c.substr(9)));   // test hook: the Install button
+    else if (c == "title") std::println("title: [{}]", title_);   // test hook: the window title
     else if (c == "updates") updateCheck(true);
     else if (c == "updates-auto") { checkUpdates_ = !checkUpdates_; saveSettings(); setMessage(checkUpdates_ ? "Syrax checks for updates when it starts" : "Update checks on start are off (Help > Check for Updates still works)", false, 5); }
     else if (c == "tools") { toolsCheck(false); openDialog(DialogKind::Tools); }
@@ -626,7 +639,7 @@ void App::command(std::string_view c) {
     else if (c == "side-files") { sidebar_ = true; sideView_ = 0; }
     else if (c == "side-outline") { sidebar_ = true; sideView_ = 0; outlineOpen_ = true; }
     else if (c == "side-symbols") { sidebar_ = true; sideView_ = 3; refTab_ = 1; }
-    else if (c == "side-help") { sidebar_ = true; sideView_ = 3; refTab_ = 0; helpFocus_ = true; }
+    else if (c == "side-help") { sidebar_ = true; sideView_ = 3; refTab_ = 0; setFocus(Focus::Help); }
     else if (c.starts_with("help:")) { sidebar_ = true; sideView_ = 3; refTab_ = 0; helpQuery_.text = std::string(c.substr(5)); helpQuery_.cur = helpQuery_.text.size(); }
     else if (c == "font-bigger" || c == "font-smaller" || c == "font-reset") {
         codePx_ = c == "font-reset" ? 14.0f : std::clamp(codePx_ + (c == "font-bigger" ? 1.0f : -1.0f), 9.0f, 32.0f);
@@ -754,6 +767,7 @@ void App::format(std::string_view open, std::string_view close) {
 void App::insertSnippet(std::string_view text) {
     TextDocument* d = doc();
     if (!d) return;
+    setFocus(Focus::Editor);   // whatever asked for the text (a menu, a symbol, a help entry), one types on in the source
     const std::string& cl = d->buf.line(d->selBegin().line);
     const std::size_t fi = cl.find_first_not_of(" \t");
     const std::string indent = cl.substr(0, fi == std::string::npos ? cl.size() : fi);

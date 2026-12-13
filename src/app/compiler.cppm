@@ -37,6 +37,7 @@ public:
 private:
     std::unique_ptr<darksister::Process> proc_;
     std::string log_, tex_, outDir_, name_, error_;
+    bool hadLog_ = false;   // there was a .log next to the source before this run: it is not ours to delete
     std::chrono::steady_clock::time_point t0_;
 };
 

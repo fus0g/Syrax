@@ -55,6 +55,7 @@ bool App::openPath(const std::string& pathIn, int line) {
     if (line >= 0)
         if (TextDocument* d = doc()) { d->gotoLine(line); ensureCursorVisible(*d); caret_.doc = nullptr; }
     closeCompletion();
+    setFocus(Focus::Editor);   // whatever opened the file, one now types into it
     if (tree_.isOpen()) tree_.select(path);
     dirty_ = true;
     return true;

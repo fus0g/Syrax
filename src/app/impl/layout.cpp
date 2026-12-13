@@ -114,11 +114,27 @@ float App::maxScroll(TextDocument& d) const {
     return std::max(0.0f, static_cast<float>(d.buf.lineCount()) * font_.lineHeight() - L_.editor.h * 0.5f);
 }
 
+// How far the text can be scrolled sideways: to the end of the longest line, plus a little air.
+float App::maxScrollX(const TextDocument& d) {
+    if (&d != widthDoc_ || d.buf.version() != widthVersion_ || d.path != widthPath_) {
+        int cols = 0;
+        for (int l = 0; l < d.buf.lineCount(); ++l) {
+            const std::string& str = d.buf.line(l);
+            cols = std::max(cols, displayCol(str, static_cast<int>(str.size()), d.tabWidth));
+        }
+        codeWidth_ = static_cast<float>(cols);
+        widthDoc_ = &d;
+        widthVersion_ = d.buf.version();
+        widthPath_ = d.path;
+    }
+    return std::max(0.0f, (codeWidth_ + 2) * font_.cellW() - L_.textW);
+}
+
 void App::clampScroll(TextDocument& d) {
     const float m = maxScroll(d);
     d.targetY = std::clamp(d.targetY, 0.0f, m);
     d.scrollY = std::clamp(d.scrollY, 0.0f, m);
-    d.scrollX = std::max(0.0f, d.scrollX);
+    d.scrollX = std::clamp(d.scrollX, 0.0f, maxScrollX(d));
 }
 
 void App::ensureCursorVisible(TextDocument& d) {

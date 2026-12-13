@@ -265,8 +265,8 @@ void App::drawMenu() {
 // ------------------------------------------------------------------------------------------------ prompts
 
 void App::openPrompt(PromptKind k, const std::string& initial) {
-    closeCompletion();
     promptKind_ = k;
+    setFocus(Focus::Prompt);
     promptError_.clear();
     prompt_.clear();
     auto field = [&](const char* label, const std::string& text) {
@@ -303,7 +303,10 @@ void App::openPrompt(PromptKind k, const std::string& initial) {
 }
 
 void App::closePrompt() {
+    const bool pdfBar = promptKind_ == PromptKind::PdfFind || promptKind_ == PromptKind::PdfNote || promptKind_ == PromptKind::PdfGoto;
     if (promptKind_ == PromptKind::PdfFind) { pdfFindHits_.clear(); pdfFindGroup_.clear(); pdfFindCur_ = -1; }
+    if (focus_ == Focus::Prompt) focus_ = pdfBar ? Focus::Pdf : Focus::Editor;   // back to where the bar was opened from
+    promptBoxes_.clear();
     promptKind_ = PromptKind::None;
     prompt_.clear();
     promptError_.clear();
