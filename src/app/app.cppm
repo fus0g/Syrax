@@ -196,6 +196,7 @@ private:
     std::string projectsDir_, tplError_;
     std::unordered_map<std::string, darksister::ImageLevels> tplPics_;
     void openNewProject();
+    void dropTemplatePictures();
     void filterTemplates();
     void newProjectClick(int id, bool dbl);
     void newProjectKey(const darksister::KeyEvent& k);

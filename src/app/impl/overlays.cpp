@@ -456,6 +456,7 @@ void App::addRecentFile(const std::string& path) {
 }
 
 void App::closeDialog() {
+    if (dialog_ == DialogKind::NewProject) dropTemplatePictures();
     dialog_ = DialogKind::None;
     pending_ = {};
     dirty_ = true;

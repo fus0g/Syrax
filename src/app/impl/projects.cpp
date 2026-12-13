@@ -60,6 +60,13 @@ void App::openNewProject() {
     filterTemplates();
 }
 
+// The decoded previews are large and only wanted while the gallery is open.
+void App::dropTemplatePictures() {
+    for (std::size_t i = 0; i < tpls_.size(); ++i)
+        for (std::size_t level = 0; level < 32; ++level) pics_.erase(0x7E00000000000000ull + i * 32 + level);
+    tplPics_.clear();
+}
+
 void App::filterTemplates() {
     tplShown_.clear();
     for (std::size_t i = 0; i < tpls_.size(); ++i)
@@ -96,7 +103,8 @@ void App::createFromTemplate() {
     command("compile");
 }
 
-// Into the open project: only the template's main file, under a name of its own.
+// Into the open project: the template's main file under a name of its own, and what it reads (chapters, the bibliography)
+// where it expects them. Files the project already has are left alone.
 void App::addTemplateAsFile() {
     if (tplShown_.empty() || root_.empty()) return;
     const tex::Template& t = tpls_[static_cast<std::size_t>(tplShown_[static_cast<std::size_t>(tplSel_)])];
@@ -106,8 +114,21 @@ void App::addTemplateAsFile() {
     if (name.contains('/') || fs::exists(fs::path(root_) / name, ec)) { tplError_ = name + " already exists, or is not a file name: type another name"; return; }
     const auto body = readFile((fs::path(t.dir) / "main.tex").string());
     if (!body) { tplError_ = "Cannot read the template"; return; }
+    std::string kept;
+    for (const auto& rel : tex::templateFiles(t)) {
+        if (rel == "main.tex") continue;
+        const fs::path to = fs::path(root_) / rel;
+        if (fs::exists(to, ec)) { kept += (kept.empty() ? "" : ", ") + rel; continue; }
+        fs::create_directories(to.parent_path(), ec);
+        if (!ec) fs::copy_file(fs::path(t.dir) / rel, to, ec);
+        if (ec) { tplError_ = "Cannot create " + rel + ": " + ec.message(); return; }
+        fs::permissions(to, fs::perms::owner_write, fs::perm_options::add, ec);
+    }
     closeDialog();
     createFile(name, false, *body);
+    tree_.refresh();
+    refreshBib();
+    if (!kept.empty()) setMessage("Added " + name + "; kept the project's own " + kept, false, 8);
 }
 
 void App::newProjectClick(int id, bool dbl) {
