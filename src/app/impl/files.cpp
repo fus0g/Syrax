@@ -2,6 +2,7 @@
 // syrax.app / files - tabs and documents, the project folder, creating, renaming and deleting files.
 module syrax.app;
 import std;
+import darksister.update;
 import syrax.analysis;
 import syrax.compiler;
 import syrax.tex;
@@ -59,6 +60,20 @@ bool App::openPath(const std::string& pathIn, int line) {
     if (tree_.isOpen()) tree_.select(path);
     dirty_ = true;
     return true;
+}
+
+// Every window is a process of its own, as in Daemon: a long compile or a crash in one leaves the others alone.
+void App::openNewWindow(const std::string& folder) {
+    std::error_code ec;
+    std::string program = update::restartProgram(upd_.inst);   // an AppImage starts its file, not the mount that goes with this window
+    if (program.empty() || !fs::exists(program, ec)) program = fs::read_symlink("/proc/self/exe", ec).string();
+    if (program.empty() || !fs::exists(program, ec)) program = findExecutable("syrax").value_or("");   // replaced by an update
+    std::vector<std::string> argv = {program, "--new-window"};
+    if (!folder.empty()) argv.push_back(folder);
+    saveSettings();   // the new window reads them as they are now
+    if (!opt_.screenshot.empty()) { for (const auto& a : argv) std::print("[{}] ", a); std::println(""); }   // test hook: what would be started
+    else if (program.empty() || !spawnDetached(argv)) { setMessage("Could not start a new window", true, 4); return; }
+    setMessage(folder.empty() ? std::string("New window opened") : "Opening " + fs::path(folder).filename().string() + " in a new window", false, 2.5f);
 }
 
 bool App::openText(const std::string& path) {

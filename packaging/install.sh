@@ -13,5 +13,5 @@ esac
 # --remove-destination: replace files by new ones instead of writing into them, so a running Syrax (whose binary and
 # libraries are in use: "Text file busy") can update itself
 cp -a --remove-destination "$src/bin" "$src/lib" "$src/share" "$prefix/"
-sed -i "s|^Exec=.*|Exec=\"$prefix/bin/syrax\" %F|" "$prefix/share/applications/syrax.desktop"
+sed -i "s|^Exec=syrax |Exec=\"$prefix/bin/syrax\" |" "$prefix/share/applications/syrax.desktop"
 echo "Installed Syrax to $prefix - run $prefix/bin/syrax"

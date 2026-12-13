@@ -728,6 +728,8 @@ void App::drawWelcome() {
     ui::button(p, hits_, dstyle_, {cx - bw / 2, y, bw, bh}, "New Project", BTemplates, false);
     y += bh + std::round(10 * s);
     ui::button(p, hits_, dstyle_, {cx - bw / 2, y, bw, bh}, "Open File", BOpenFile, false);
+    y += bh + std::round(10 * s);
+    ui::button(p, hits_, dstyle_, {cx - bw / 2, y, bw, bh}, "New Window", BNewWindow, false);
     y += bh + std::round(26 * s);
     static constexpr std::array<std::pair<std::string_view, std::string_view>, 5> keys = {{
         {"Ctrl+Enter", "compile"}, {"Ctrl+S", "save"}, {"Ctrl+B", "show / hide the project"}, {"Ctrl+Alt+J", "jump to the PDF"}, {"F1", "all shortcuts"}}};

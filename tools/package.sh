@@ -71,7 +71,7 @@ stage() {
   install -Dm644 LICENSE "$STAGE/usr/share/doc/syrax/copyright"
   install -Dm644 THIRD_PARTY_NOTICES.md "$STAGE/usr/share/doc/syrax/THIRD_PARTY_NOTICES.md"
   install -Dm644 CHANGELOG.md "$STAGE/usr/share/doc/syrax/CHANGELOG.md"
-  sed -i 's|^Exec=syrax %F|Exec=/usr/bin/syrax %F|' "$STAGE/usr/share/applications/syrax.desktop"
+  sed -i 's|^Exec=syrax |Exec=/usr/bin/syrax |' "$STAGE/usr/share/applications/syrax.desktop"
   echo "   $(du -sh "$STAGE" | cut -f1) staged"
 }
 
@@ -204,7 +204,6 @@ payload() {
   local w="$BUILD/tar" d="$BUILD/tar/syrax-$VERSION"
   rm -rf "$w"; mkdir -p "$d"; cp -a "$STAGE/usr/." "$d/"
   echo "$1" > "$d/share/syrax/INSTALL_FORMAT"
-  sed -i 's|^Exec=.*|Exec=syrax %F|' "$d/share/applications/syrax.desktop"
   install -m755 packaging/install.sh "$d/install.sh"
 }
 make_tar() {
@@ -250,7 +249,7 @@ make_appimage() {
   rm -rf "$BUILD/appimage"; mkdir -p "$app"
   cp -a "$STAGE/usr" "$app/usr"
   cp assets/syrax.png "$app/syrax.png"
-  sed 's|^Exec=.*|Exec=syrax %F|' assets/syrax.desktop > "$app/syrax.desktop"
+  cp assets/syrax.desktop "$app/syrax.desktop"
   printf '#!/bin/sh\nexec "$(dirname "$(readlink -f "$0")")/usr/bin/syrax" "$@"\n' > "$app/AppRun"
   chmod +x "$app/AppRun"
   ARCH="$ARCH" APPIMAGE_EXTRACT_AND_RUN=1 "$tool" --no-appstream "$app" "$out" >"$BUILD/appimage/log" 2>&1 || { tail -20 "$BUILD/appimage/log" >&2; return 1; }
@@ -276,7 +275,7 @@ apps:
     command: usr/bin/syrax
 EOF
   cp assets/syrax.png "$w/meta/gui/icon.png"
-  sed 's|^Exec=.*|Exec=syrax %F|; s|^Icon=.*|Icon=${SNAP}/meta/gui/icon.png|' assets/syrax.desktop > "$w/meta/gui/syrax.desktop"
+  sed 's|^Icon=.*|Icon=${SNAP}/meta/gui/icon.png|' assets/syrax.desktop > "$w/meta/gui/syrax.desktop"
   rm -f "$out"
   mksquashfs "$w" "$out" -noappend -comp xz -all-root -no-xattrs -no-fragments >/dev/null
   echo "   $out"

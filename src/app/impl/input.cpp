@@ -34,6 +34,7 @@ bool App::shortcut(const KeyEvent& k) {
     if (k.alt) {
         switch (k.ch) {
             case 'j': command("sync"); return true;
+            case 'n': command("new-window"); return true;
             case 'p': command("toggle-pdf"); return true;
             case 'o': command("open-file"); return true;
             case 'm': command("set-main"); return true;
@@ -496,6 +497,7 @@ void App::click(int id, bool) {
         case BSideNewFolder: command("new-folder"); break;
         case BSideRefresh: tree_.refresh(); refreshBib(); break;
         case BOpenFolder: command("open-folder"); break;
+        case BNewWindow: command("new-window"); break;
         case BOpenFile: command("open-file"); break;
         case BNewDoc: command("new-untitled"); break;
         case BTemplates: command("templates"); break;

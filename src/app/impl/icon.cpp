@@ -178,7 +178,8 @@ void App::installDesktopEntry() {
     const std::string entry =
         "[Desktop Entry]\nType=Application\nName=Syrax\nGenericName=LaTeX Editor\nComment=Offline LaTeX editor\n"
         "Exec=\"" + quoted + "\" %F\nIcon=syrax\nTerminal=false\nCategories=Office;Publishing;TextEditor;Development;\n"
-        "MimeType=text/x-tex;\nStartupWMClass=syrax\nStartupNotify=true\n";
+        "MimeType=text/x-tex;\nStartupWMClass=syrax\nStartupNotify=true\n"
+        "Actions=new-window;\n\n[Desktop Action new-window]\nName=New Window\nExec=\"" + quoted + "\" --new-window\n";
     bool changed = false;
     if (auto cur = readFile(desktop.string()); !cur || *cur != entry) {
         fs::create_directories(desktop.parent_path(), ec);

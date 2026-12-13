@@ -73,13 +73,38 @@ void App::saveSettings() const {
     const std::string p = settingsPath();
     std::error_code ec;
     fs::create_directories(fs::path(p).parent_path(), ec);
+    // Several windows share this file: what another one added to the recent lists is kept.
+    std::vector<std::string> projects = recentProjects_, files = recentFiles_, onDiskTabs;
+    std::string onDiskFolder, onDiskCur = "0";
+    {
+        std::istringstream in(readFile(p).value_or(""));
+        for (std::string line; std::getline(in, line);) {
+            const auto eq = line.find('=');
+            if (eq == std::string::npos) continue;
+            const std::string k = line.substr(0, eq), v = line.substr(eq + 1);
+            auto merge = [&](std::vector<std::string>& into, std::size_t cap) { if (into.size() < cap && !forgotten_.contains(v) && !std::ranges::contains(into, v)) into.push_back(v); };
+            if (k == "recent") merge(projects, 20);
+            else if (k == "recentFile") merge(files, 30);
+            else if (k == "folder") onDiskFolder = v;
+            else if (k == "tab") onDiskTabs.push_back(v);
+            else if (k == "curTab") onDiskCur = v;
+        }
+    }
     std::string recents;
-    for (const auto& r : recentProjects_) recents += "recent=" + r + "\n";
-    for (const auto& r : recentFiles_) recents += "recentFile=" + r + "\n";
-    for (const auto& t : tabs_) if (!t->path.empty()) recents += "tab=" + t->path + "\n";
-    recents += std::format("curTab={}\n", std::max(0, static_cast<int>(std::ranges::count_if(tabs_ | std::views::take(std::max(0, cur_)), [](const auto& t) { return !t->path.empty(); }))));
+    for (const auto& r : projects) recents += "recent=" + r + "\n";
+    for (const auto& r : files) recents += "recentFile=" + r + "\n";
+    // A new window that nothing was opened in leaves the session to restore as it is.
+    const bool untouched = opt_.newWindow && root_.empty() && std::ranges::none_of(tabs_, [](const auto& t) { return !t->path.empty(); });
+    const std::string folder = untouched ? onDiskFolder : lastRoot_;
+    if (untouched) {
+        for (const auto& t : onDiskTabs) recents += "tab=" + t + "\n";
+        recents += "curTab=" + onDiskCur + "\n";
+    } else {
+        for (const auto& t : tabs_) if (!t->path.empty()) recents += "tab=" + t->path + "\n";
+        recents += std::format("curTab={}\n", std::max(0, static_cast<int>(std::ranges::count_if(tabs_ | std::views::take(std::max(0, cur_)), [](const auto& t) { return !t->path.empty(); }))));
+    }
     writeFile(p, recents + std::format("projectsDir={}\n", projectsDir_) + std::format("toolReminders={}\nupdates={}\nupdSkip={}\nupdLatest={}\nupdToasted={}\nupdNotice={}\n", toolReminders_ ? 1 : 0, checkUpdates_ ? 1 : 0, upSkipped_, updLatest_, updToasted_, updNotice_ ? 1 : 0) + std::format("autosave={}\nautosaveSec={}\n", autosave_ ? 1 : 0, autosaveSec_) + std::format("auto={}\nsidebar={}\npdf={}\nsideW={:.0f}\npdfW={:.0f}\npanelH={:.0f}\nfolder={}\nspell={}\nspellLang={}\n", autoCompile_ ? 1 : 0, sidebar_ ? 1 : 0, pdfShown_ ? 1 : 0, sideW_,
-                             pdfW_, panelH_, lastRoot_, spellOn_ ? 1 : 0, spellLang_));
+                             pdfW_, panelH_, folder, spellOn_ ? 1 : 0, spellLang_));
 }
 
 void App::startSpell() {
@@ -99,7 +124,7 @@ void App::setup(const Options& opt) {
         if (fs::is_directory(a, ec)) { openProject(fs::absolute(a).lexically_normal().string()); any = true; }
         else { openPath(fs::absolute(a).lexically_normal().string()); any = true; }
     }
-    if (!any && !remembered.empty() && fs::is_directory(remembered)) {
+    if (!any && !opt.newWindow && !remembered.empty() && fs::is_directory(remembered)) {
         openProject(remembered);
         std::vector<std::string> files;
         for (const auto& f : sessionTabs_) { std::error_code ec; if (fs::is_regular_file(f, ec)) files.push_back(f); }
@@ -113,7 +138,7 @@ void App::setup(const Options& opt) {
     sessionTabs_.clear();
     startSpell();
     if (opt.screenshot.empty()) toolsCheck(true);
-    if (opt.screenshot.empty() && !any && tabs_.empty() && root_.empty() && (!recentProjects_.empty() || !recentFiles_.empty())) openDialog(DialogKind::Projects);
+    if (opt.screenshot.empty() && !opt.newWindow && !any && tabs_.empty() && root_.empty() && (!recentProjects_.empty() || !recentFiles_.empty())) openDialog(DialogKind::Projects);
 }
 
 void App::setMessage(std::string m, bool error, float seconds) {
@@ -234,6 +259,7 @@ bool App::update(Clock::time_point now, float dt) {
             const Chooser c = std::exchange(chooser_, Chooser::None);
             if (!path.empty()) {
                 if (c == Chooser::Folder) openProject(path);
+                else if (c == Chooser::FolderNewWindow) openNewWindow(path);
                 else if (c == Chooser::ProjectDir) { projDir_.set(path); tplError_.clear(); }
                 else if (c == Chooser::File) openPath(path);
                 else if (c == Chooser::SaveAs) {
@@ -490,6 +516,8 @@ void App::command(std::string_view c) {
     else if (c == "save-all") saveAll();
     else if (c == "save-as") saveCurrentAs();
     else if (c == "open-folder") { if (fileDialog_.start(FileDialogKind::OpenFolder, "Open project folder", root_)) chooser_ = Chooser::Folder; else setMessage("Install zenity or kdialog to browse for folders, or start Syrax with a folder", true); }
+    else if (c == "new-window") openNewWindow();
+    else if (c == "folder-new-window") { if (fileDialog_.start(FileDialogKind::OpenFolder, "Open folder in a new window", root_)) chooser_ = Chooser::FolderNewWindow; else setMessage("Install zenity or kdialog to browse for folders", true); }
     else if (c == "open-file") { if (fileDialog_.start(FileDialogKind::OpenFile, "Open file", root_.empty() ? std::string() : root_ + "/")) chooser_ = Chooser::File; else setMessage("Install zenity or kdialog to browse for files", true); }
     else if (c == "new-file") openPrompt(PromptKind::NewFile, "untitled.tex");
     else if (c == "new-folder") openPrompt(PromptKind::NewFolder, "folder");
@@ -726,10 +754,11 @@ int run(int argc, char** argv) {
         if (a == "--screenshot" && i + 1 < argc) opt.screenshot = argv[++i];
         else if (a == "--size" && i + 1 < argc) { int w = 0, h = 0; if (std::sscanf(argv[++i], "%dx%d", &w, &h) == 2) { opt.shotW = w; opt.shotH = h; } }
         else if (a == "--script" && i + 1 < argc) opt.script = argv[++i];
+        else if (a == "--new-window") opt.newWindow = true;
         else if (a == "--version") { std::println("Syrax {}", SYRAX_VERSION_FULL); return 0; }
         else if (a == "--check-update") return updateCli(false, false);
         else if (a == "--update") { bool yes = false; for (int j = i + 1; j < argc; ++j) if (std::string(argv[j]) == "--yes" || std::string(argv[j]) == "-y") yes = true; return updateCli(true, yes); }
-        else if (a == "--help" || a == "-h") { std::println("usage: syrax [folder-or-file ...]\n       syrax --version | --check-update | --update [--yes]\n       syrax --screenshot out.png [--size WxH] [--script cmds] [folder-or-file ...]"); return 0; }
+        else if (a == "--help" || a == "-h") { std::println("usage: syrax [--new-window] [folder-or-file ...]\n       syrax --version | --check-update | --update [--yes]\n       syrax --screenshot out.png [--size WxH] [--script cmds] [folder-or-file ...]"); return 0; }
         else opt.paths.push_back(a);
     }
     App app;

@@ -6,6 +6,7 @@ uses [Semantic Versioning](https://semver.org/). Each release's notes on GitHub 
 ## [Unreleased]
 
 ### Added
+- **New windows**: File > New Window (Ctrl+Alt+N), Open Folder in New Window, *Open in New Window* on a folder in the tree, Shift+click on a recent project, and a New Window action on the launcher. Each window is its own process.
 - Horizontal scrollbars in the editor (long lines) and in the PDF (zoomed in).
 - The window is named after the project ("My Paper - Syrax") in the overview and task switcher.
 

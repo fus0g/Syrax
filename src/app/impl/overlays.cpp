@@ -35,7 +35,7 @@ void App::openMenu(int which, const Rect& anchor) {
     Tab* t = cur();
     const bool hasText = t && t->doc;
     if (which == BMenuFile) {
-        menu_.items = {item("New File...", MNewFile, "Ctrl+N"), item("New Project...", MTemplates, "Ctrl+Shift+N"), item("New Untitled Document", MNewDoc), sep(),
+        menu_.items = {item("New File...", MNewFile, "Ctrl+N"), item("New Window", MNewWindow, "Ctrl+Alt+N"), item("Open Folder in New Window...", MFolderInNewWindow), item("New Project...", MTemplates, "Ctrl+Shift+N"), item("New Untitled Document", MNewDoc), sep(),
                        item("Open Project...", MProjects, "Ctrl+Shift+P"), item("Open Folder...", MOpenFolder, "Ctrl+O"), item("Open File...", MOpenFile, "Ctrl+Shift+O"), sep(),
                        item("Save", MSave, "Ctrl+S", hasText), item("Save As...", MSaveAs, "", hasText), item("Save All", MSaveAll, "Ctrl+Shift+S"), sep(),
                        item("Close Tab", MCloseTab, "Ctrl+W", t != nullptr), item("Close Project", MCloseProject, "", tree_.isOpen()), sep(), item("Quit", MQuit, "Ctrl+Q")};
@@ -146,6 +146,7 @@ void App::openTreeMenu(float x, float y) {
     const bool hasTarget = !menuTarget_.empty();
     menu_.items = {item("New File...", MTreeNewFile), item("New Folder...", MTreeNewFolder), sep()};
     if (hasTarget && !isDir) menu_.items.push_back(item("Open", MTreeOpen));
+    if (hasTarget && isDir) menu_.items.push_back(item("Open in New Window", MTreeNewWindow));
     if (hasTarget && menuTarget_.ends_with(".tex")) menu_.items.push_back(item("Compile This File", MTreeMain));
     if (hasTarget) { menu_.items.push_back(item("Rename...", MTreeRename)); ui::MenuItem del = item("Delete", MTreeDelete); del.danger = true; menu_.items.push_back(del); }
     menu_.items.push_back(sep());
@@ -251,6 +252,9 @@ void App::menuCommand(int id) {
         case MTreeMain: mainFile_ = menuTarget_; setMessage("Compiling " + fs::path(menuTarget_).filename().string() + " from now on"); break;
         case MTreeRefresh: tree_.refresh(); refreshBib(); break;
         case MTreeOpen: openPath(menuTarget_); break;
+        case MTreeNewWindow: openNewWindow(menuTarget_); break;
+        case MNewWindow: command("new-window"); break;
+        case MFolderInNewWindow: command("folder-new-window"); break;
         default: break;
     }
     dirty_ = true;
@@ -539,10 +543,10 @@ void App::dialogClick(int id, bool dbl) {
             if (id >= BDlgProjTab0 && id < BDlgProjTab0 + 2) { projTab_ = id - BDlgProjTab0; recentScroll_ = 0; }
             else if (id >= BDlgRecentDel0 && id < BDlgRecentDel0 + 200) {
                 const std::size_t i = static_cast<std::size_t>(id - BDlgRecentDel0);
-                if (i < recentShown_.size()) { std::erase(projTab_ == 0 ? recentProjects_ : recentFiles_, recentShown_[i]); saveSettings(); }
+                if (i < recentShown_.size()) { forgotten_.insert(recentShown_[i]); std::erase(projTab_ == 0 ? recentProjects_ : recentFiles_, recentShown_[i]); saveSettings(); }
             } else if (id >= BDlgRecent0 && id < BDlgRecent0 + 200) {
                 const std::size_t i = static_cast<std::size_t>(id - BDlgRecent0);
-                if (i < recentShown_.size()) { const std::string path = recentShown_[i]; const bool proj = projTab_ == 0; closeDialog(); if (proj) openProject(path); else openPath(path); }
+                if (i < recentShown_.size()) { const std::string path = recentShown_[i]; const bool proj = projTab_ == 0; closeDialog(); if (proj && win_.shiftDown()) openNewWindow(path); else if (proj) openProject(path); else openPath(path); }
             }
             else if (id == BOpenFolder) { closeDialog(); command("open-folder"); }
             else if (id == BOpenFile) { closeDialog(); command("open-file"); }
@@ -681,7 +685,7 @@ void App::drawDialog() {
             {"Ctrl+/", "Comment lines"}, {"Ctrl+D", "Duplicate lines"}, {"Alt+Up / Down", "Move lines"},
             {"Ctrl+] / Ctrl+[", "Indent / outdent"}, {"Ctrl+Z / Ctrl+Y", "Undo / redo"}, {"Ctrl+= / Ctrl+-", "Zoom the editor"},
             {"Ctrl+Alt+M", "Compile this file instead"}, {"Ctrl+B / I / U", "Bold / italic / underline"}, {"Ctrl+M", "Inline math  (Ctrl+Shift+M: display)"},
-            {"Ctrl+Shift+F", "Find in files"}, {"Ctrl+Shift+B", "Show or hide the sidebar"}, {"Right-click", "Spelling suggestions, cut / copy / paste"}, {"Ctrl+Q", "Quit"}, {"F1", "This list"}}};
+            {"Ctrl+Shift+F", "Find in files"}, {"Ctrl+Shift+B", "Show or hide the sidebar"}, {"Right-click", "Spelling suggestions, cut / copy / paste"}, {"Ctrl+Alt+N", "New window  (Shift+click a recent project: open it in one)"}, {"Ctrl+Q", "Quit"}, {"F1", "This list"}}};
         const float colW = (r.w - std::round(48 * s)) / 2;
         float y0 = r.y + std::round(18 * s) + uiH() + std::round(16 * s);
         const float rowH = std::round(uiH() + 7 * s);

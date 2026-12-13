@@ -48,6 +48,7 @@ struct Options {
     std::vector<std::string> paths;   // files and folders to open
     std::string screenshot;           // draw one frame on the CPU, write it as a PNG and exit
     int shotW = 1360, shotH = 820;
+    bool newWindow = false;           // --new-window: another window, which does not reopen the last project
     std::string script;               // commands played before the screenshot: "compile", "problems", "menu:file", "templates", "find", ...
 };
 
@@ -62,11 +63,11 @@ std::vector<std::uint32_t> appIconPixels(int size);
 // What a click on the chrome (buttons, tabs of the panels) means. Recorded with the rectangle in Hits while drawing.
 // menu item ids, and the two helpers that build items (used by every menu)
 enum MenuId : int {
-    MNewFile = 1, MNewDoc, MTemplates, MOpenFolder, MOpenFile, MSave, MSaveAs, MSaveAll, MCloseTab, MCloseAll, MCloseProject, MQuit,
+    MNewFile = 1, MNewWindow, MFolderInNewWindow, MNewDoc, MTemplates, MOpenFolder, MOpenFile, MSave, MSaveAs, MSaveAll, MCloseTab, MCloseAll, MCloseProject, MQuit,
     MSidebar, MPdf, MProblems, MLog, MFind, MReplace, MGoto, MZoomIn, MZoomOut, MZoomReset, MSetMain, MShortcuts, MCompile, MSync,
     MUndo, MRedo, MFindMenu, MReplaceMenu, MGotoMenu, MComment, MProjects, MAutosave, MAutosaveEvery, MAbout, MBold, MItalic, MUnderline, MEmph, MMono, MMathInline, MMathDisplay, MItemize, MEnumerate, MTable, MFigure, MSymbols, MOutline, MUpdates, MUpdatesAuto,
     MTools, MWordCount, MCheck, MZip, MClean, MSpell, MSpellLang, MFindFiles, MPdfFind, MCut, MCopy, MPaste, MSelectAll, MAddDict, MIgnore, MSuggest0 = 500,   // 500-519 are spelling suggestions
-    MTreeNewFile = 600, MTreeNewFolder, MTreeRename, MTreeDelete, MTreeMain, MTreeRefresh, MTreeOpen,
+    MTreeNewFile = 600, MTreeNewFolder, MTreeRename, MTreeDelete, MTreeMain, MTreeRefresh, MTreeOpen, MTreeNewWindow,
     MPdfCopy = 700, MPdfHighlight, MPdfUnderline, MPdfStrike, MPdfEditNote, MPdfRemove, MPdfNoteHere, MPdfSource, MPdfSelectPage, MPdfUndo, MPdfGotoPage,
     MPdfFitWidth, MPdfFitPage, MPdfOpenExternal, MPdfExportItem, MPdfClear, MPdfColor0 = 720,
     MPdfJump0 = 900,
@@ -80,7 +81,7 @@ enum Btn : int {
     BPdfZoomIn, BPdfZoomOut, BPdfFit, BPdfSync, BPdfHide, BPdfShow,
     BTabProblems, BTabLog, BPanelHide, BPanelShow, BSideNewFile, BSideNewFolder, BSideRefresh, BSideHide,
     BPromptClose, BFindNext, BFindPrev, BFindCase, BReplaceOne, BReplaceAll,
-    BOpenFolder, BOpenFile, BNewDoc, BTemplates, BReveal,
+    BOpenFolder, BOpenFile, BNewDoc, BTemplates, BReveal, BNewWindow,
     BRefTabHelp, BRefTabSymbols, BHelpField, BOutlineHead, BMenuInsert, BMenuTools, BMenuEdit, BMenuHelp,
     BAct0 = 59100, BActFiles = BAct0, BActSearch, BActGit, BActRef, BActBuild, BActProblems, BActPdf,
     BPdfTool0 = 59400, BPdfColor0 = 59410, BPdfList = 59420, BPdfExport, BPdfPage,
@@ -689,7 +690,7 @@ private:
     DialogKind dialog_ = DialogKind::None;
     darksister::ui::DialogStyle dstyle_ = theme::dialog();
     darksister::FileDialog fileDialog_;
-    enum class Chooser { None, Folder, File, SaveAs, ProjectDir } chooser_ = Chooser::None;
+    enum class Chooser { None, Folder, File, SaveAs, ProjectDir, FolderNewWindow } chooser_ = Chooser::None;
     int dlgSel_ = 0;
     darksister::LineEdit dlgName_;
     std::string dlgTitle_, dlgText_;
@@ -702,6 +703,8 @@ private:
     darksister::Rect compRect_;
     std::chrono::steady_clock::time_point dialogOpened_{};
     std::vector<std::string> scriptQueue_;
+    std::unordered_set<std::string> forgotten_;          // recents removed here: another window's list does not bring them back
+    void openNewWindow(const std::string& folder = {});   // another Syrax process
 };
 
 }  // namespace syrax
