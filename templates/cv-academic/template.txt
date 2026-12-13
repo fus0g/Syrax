@@ -1,0 +1,4 @@
+name=Academic CV
+category=Resume
+order=13
+description=Multi-section CV with publications, teaching and grants.

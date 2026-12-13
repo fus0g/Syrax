@@ -1,0 +1,4 @@
+name=Elsevier Journal Article
+category=Research Paper
+order=24
+description=The elsarticle preprint style with highlights and keywords.

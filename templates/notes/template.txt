@@ -1,0 +1,4 @@
+name=Lecture Notes
+category=Academic
+order=41
+description=Theorems, definitions, examples and boxed remarks.

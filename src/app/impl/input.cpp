@@ -44,7 +44,7 @@ bool App::shortcut(const KeyEvent& k) {
         case 's': command(k.shift ? "save-all" : "save"); return true;
         case 'o': command(k.shift ? "open-file" : "open-folder"); return true;
         case 'p': command("projects"); return true;
-        case 'n': command(k.shift ? "templates" : "new-file"); return true;
+        case 'n': command(k.shift ? "new-project" : "new-file"); return true;
         case 'b': command(k.shift ? "toggle-sidebar" : "bold"); return true;
         case 'i': command("italic"); return true;
         case 'u': if (k.shift) return false; command("underline"); return true;
@@ -469,10 +469,8 @@ void App::onScroll(float dxPx, float dyPx, int stepsX, int stepsY) {
     const float dy = stepsY != 0 ? static_cast<float>(stepsY) * 3 * lh() : dyPx * scale_;
     const float dx = stepsX != 0 ? static_cast<float>(stepsX) * 3 * cw() : dxPx * scale_;
     if (dialog_ == DialogKind::Projects) { recentScroll_ = std::clamp(recentScroll_ + dy, 0.0f, std::max(0.0f, recentMax_)); return; }
-    if (menu_.open || dialog_ == DialogKind::Templates) {
-        if (dialog_ == DialogKind::Templates) { /* the list is short */ }
-        return;
-    }
+    if (dialog_ == DialogKind::NewProject) { newProjectScroll(dy); return; }
+    if (menu_.open) return;
     if (L_.sideList.contains(mx_, my_) && sideView_ == 1) { sScroll_ = std::max(0.0f, sScroll_ + dy); return; }
     if (L_.sideList.contains(mx_, my_) && sideView_ == 2) { gitScroll_ = std::max(0.0f, gitScroll_ + dy); return; }
     if (L_.outlineList.contains(mx_, my_)) { outlineScroll_ = std::max(0.0f, outlineScroll_ + dy); return; }

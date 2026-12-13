@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/). Each release's notes on GitHub 
 
 ## [Unreleased]
 
+### Added
+- **File > New Project** (Ctrl+Shift+N): 21 templates in categories (resumes and CV, research papers for IEEE, ACM, Springer LNCS and Elsevier, thesis, reports, homework and notes, slides and a poster, letters, a book, a blank project), each shown with a picture of its first page. Choose a name and a folder; the project is created, opened and compiled.
+
+### Changed
+- New Project replaces "New from Template". With a project open, "Add as File" in the same window adds a template's main file to it.
+
 ## [2.2.0] - 2026-12-12
 
 ### Changed

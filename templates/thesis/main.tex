@@ -1,0 +1,41 @@
+\documentclass[12pt,a4paper,oneside]{report}
+\usepackage[margin=2.8cm]{geometry}
+\usepackage{amsmath,graphicx,booktabs,setspace}
+\usepackage[numbers]{natbib}
+\usepackage[hidelinks]{hyperref}
+\onehalfspacing
+
+\begin{document}
+\begin{titlepage}
+  \centering
+  \vspace*{2cm}
+  {\large Example University\par Department of Your Subject\par}
+  \vspace{3cm}
+  {\Huge\bfseries The Title of Your Thesis\par}
+  \vspace{1cm}
+  {\Large An informative subtitle\par}
+  \vspace{2.5cm}
+  {\Large Your Name\par}
+  \vfill
+  A thesis submitted for the degree of\\ Master of Science\par
+  \vspace{1cm}
+  Supervisor: Dr.\ Supervisor Name\par
+  \vspace{0.5cm}
+  \today
+\end{titlepage}
+\pagenumbering{roman}
+\chapter*{Abstract}
+Summarise the question, the approach and the answer in under three hundred words.
+\chapter*{Acknowledgements}
+Thank the people who helped.
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+\input{chapters/introduction}
+\input{chapters/background}
+\input{chapters/method}
+\input{chapters/results}
+\input{chapters/conclusion}
+\bibliographystyle{plainnat}
+\bibliography{references}
+\end{document}

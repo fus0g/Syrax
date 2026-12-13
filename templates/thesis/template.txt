@@ -1,0 +1,4 @@
+name=Thesis / Dissertation
+category=Thesis & Report
+order=30
+description=Title page, abstract, contents and one file per chapter.

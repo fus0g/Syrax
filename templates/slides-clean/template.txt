@@ -1,0 +1,4 @@
+name=Clean Slides
+category=Presentation
+order=50
+description=Widescreen Beamer talk with a plain dark title bar.

@@ -1,0 +1,4 @@
+name=Lab Report
+category=Thesis & Report
+order=32
+description=Aim, apparatus, method, data table, graph and discussion.

@@ -1,0 +1,51 @@
+\documentclass[aspectratio=169]{beamer}
+\usepackage{tikz,booktabs}
+\definecolor{ink}{HTML}{1D2733}
+\definecolor{accent}{HTML}{E08A3C}
+\setbeamercolor{normal text}{fg=ink}
+\setbeamercolor{structure}{fg=accent}
+\setbeamercolor{frametitle}{bg=ink,fg=white}
+\setbeamercolor{title}{fg=ink}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize item}{\textbullet}
+\setbeamertemplate{frametitle}{\nointerlineskip\begin{beamercolorbox}[wd=\paperwidth,leftskip=1em,ht=2.6em,dp=1em]{frametitle}\large\bfseries\insertframetitle\end{beamercolorbox}}
+\title{The Title of Your Talk}
+\subtitle{A short line that says why it matters}
+\author{Your Name}
+\institute{Example University}
+\date{\today}
+
+\begin{document}
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[ink] (current page.north west) rectangle ([xshift=1.1cm]current page.south west);
+    \fill[accent] ([xshift=1.1cm]current page.north west) rectangle ([xshift=1.35cm]current page.south west);
+  \end{tikzpicture}
+  \hspace{1cm}\begin{minipage}{0.82\linewidth}
+    {\Huge\bfseries\inserttitle\par}\vspace{8pt}
+    {\large\insertsubtitle\par}\vspace{24pt}
+    \insertauthor\ \textbullet\ \insertinstitute\ \textbullet\ \insertdate
+  \end{minipage}
+\end{frame}
+\begin{frame}{The question}
+  \begin{itemize}
+    \item What problem are you solving?
+    \item Who has it, and why now?
+    \item What would a good answer look like?
+  \end{itemize}
+\end{frame}
+\begin{frame}{Results}
+  \centering
+  \begin{tabular}{lrr}
+    \toprule Method & Time (ms) & Error (\%)\\ \midrule
+    Baseline & 27.5 & 4.1\\ Proposed & 19.8 & 3.9\\ \bottomrule
+  \end{tabular}
+\end{frame}
+\begin{frame}{Take-aways}
+  \begin{enumerate}
+    \item The main result, in one sentence.
+    \item Where it does not hold.
+    \item What comes next.
+  \end{enumerate}
+\end{frame}
+\end{document}

@@ -1,0 +1,49 @@
+\documentclass[10.5pt,a4paper]{article}
+\usepackage[margin=1.7cm]{geometry}
+\usepackage{enumitem,titlesec,xcolor}
+\usepackage[hidelinks]{hyperref}
+\titleformat{\section}{\large\bfseries\scshape}{}{0pt}{}[\vspace{-6pt}\rule{\linewidth}{0.6pt}]
+\titlespacing*{\section}{0pt}{10pt}{6pt}
+\setlist[itemize]{leftmargin=1.4em,itemsep=1pt,topsep=2pt}
+\setlength{\parindent}{0pt}
+\pagestyle{empty}
+% \entry{Title}{Dates}{Organisation}{Place}
+\newcommand{\entry}[4]{\textbf{#1}\hfill #2\\ \textit{#3}\hfill\textit{#4}\par}
+
+\begin{document}
+\begin{center}
+  {\Huge\bfseries Alex Morgan}\\[5pt]
+  alex@example.com \quad | \quad +00 000 000 000 \quad | \quad Your City\\
+  \href{https://example.com}{example.com} \quad | \quad github.com/yourname
+\end{center}
+
+\section{Summary}
+Software engineer with five years of experience building reliable services. Replace these two lines with what you do best and what you want next.
+
+\section{Experience}
+\entry{Senior Software Engineer}{2023 -- Present}{Example Systems}{Remote}
+\begin{itemize}
+  \item Cut the nightly data job from 6 hours to 40 minutes by processing only what changed.
+  \item Led four engineers through a migration with no downtime for 2,000 daily users.
+  \item Added tracing that brought the time to find a production fault from hours to minutes.
+\end{itemize}
+\vspace{4pt}
+\entry{Software Engineer}{2020 -- 2023}{Sample Labs}{Your City}
+\begin{itemize}
+  \item Built the public API used by 40 partner teams; wrote its documentation and examples.
+  \item Halved crash reports by fixing memory errors found with fuzz testing.
+\end{itemize}
+
+\section{Projects}
+\textbf{Offline build tool} \hfill C++, CMake\\
+A cache that lets a large project rebuild in seconds without a network.\\[3pt]
+\textbf{Field-notes app} \hfill TypeScript, SQLite\\
+A notebook that syncs when a connection appears; 3,000 installs.
+
+\section{Education}
+\entry{BSc Computer Science}{2016 -- 2020}{Example University}{First class}
+
+\section{Skills}
+\textbf{Languages:} C++, Python, Rust, SQL\\
+\textbf{Tools:} Linux, Git, Docker, PostgreSQL, continuous integration
+\end{document}

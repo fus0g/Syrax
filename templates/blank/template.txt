@@ -1,0 +1,4 @@
+name=Blank Project
+category=Blank
+order=1
+description=An empty article: title and one section.

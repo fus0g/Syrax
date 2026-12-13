@@ -1,0 +1,4 @@
+name=IEEE Conference Paper
+category=Research Paper
+order=21
+description=Two columns in the IEEEtran conference style.

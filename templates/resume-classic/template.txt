@@ -1,0 +1,4 @@
+name=Classic Resume
+category=Resume
+order=10
+description=One column, ruled headings. Plain, dense and easy for recruiting software to read.

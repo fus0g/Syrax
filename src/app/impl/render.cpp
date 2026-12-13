@@ -445,7 +445,7 @@ void App::drawSidebar() {
         y += uiH() + std::round(16 * s);
         ui::button(p, hits_, dstyle_, {bx0, y, bw, bh}, "Open Folder", BOpenFolder, true, mdi::FolderOpen);
         y += bh + std::round(10 * s);
-        ui::button(p, hits_, dstyle_, {bx0, y, bw, bh}, "New from Template", BTemplates, false);
+        ui::button(p, hits_, dstyle_, {bx0, y, bw, bh}, "New Project", BTemplates, false);
         return;
     }
     // the tree
@@ -724,7 +724,7 @@ void App::drawWelcome() {
     const float bw = std::round(220 * s), bh = std::round(uiH() + 16 * s);
     ui::button(p, hits_, dstyle_, {cx - bw / 2, y, bw, bh}, "Open Folder", BOpenFolder, true, mdi::FolderOpen);
     y += bh + std::round(10 * s);
-    ui::button(p, hits_, dstyle_, {cx - bw / 2, y, bw, bh}, "New from Template", BTemplates, false);
+    ui::button(p, hits_, dstyle_, {cx - bw / 2, y, bw, bh}, "New Project", BTemplates, false);
     y += bh + std::round(10 * s);
     ui::button(p, hits_, dstyle_, {cx - bw / 2, y, bw, bh}, "Open File", BOpenFile, false);
     y += bh + std::round(26 * s);

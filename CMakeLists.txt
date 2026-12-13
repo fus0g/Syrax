@@ -39,7 +39,7 @@ elseif(EXISTS ${CMAKE_SOURCE_DIR}/../darksister/CMakeLists.txt)
 endif()
 set(DARKSISTER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(DARKSISTER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-FetchContent_Declare(darksister GIT_REPOSITORY https://github.com/fus0g/darksister.git GIT_TAG v0.28.0)
+FetchContent_Declare(darksister GIT_REPOSITORY https://github.com/fus0g/darksister.git GIT_TAG v0.29.0)
 FetchContent_MakeAvailable(darksister)
 
 add_executable(Syrax src/main.cpp src/app/compat.c)
@@ -67,6 +67,7 @@ target_sources(Syrax PRIVATE
   src/app/impl/tools.cpp
   src/app/impl/icon.cpp
   src/app/impl/updates.cpp
+  src/app/impl/projects.cpp
   src/app/impl/pdftools.cpp)
 target_link_libraries(Syrax PRIVATE darksister::darksister)
 target_compile_options(Syrax PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
@@ -135,6 +136,7 @@ endif()
 
 install(TARGETS Syrax RUNTIME DESTINATION bin)
 install(DIRECTORY third_party/fonts/ DESTINATION share/syrax/fonts)
+install(DIRECTORY templates/ DESTINATION share/syrax/templates)
 install(FILES ${darksister_SOURCE_DIR}/third_party/fonts/LICENSE-materialdesignicons.txt DESTINATION share/doc/syrax)
 install(FILES ${darksister_SOURCE_DIR}/third_party/fonts/materialdesignicons.ttf DESTINATION share/darksister)
 install(FILES assets/syrax.desktop DESTINATION share/applications)

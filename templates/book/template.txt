@@ -1,0 +1,4 @@
+name=Book
+category=Book
+order=70
+description=Title page, contents, parts and one file per chapter.

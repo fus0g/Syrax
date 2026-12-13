@@ -1,0 +1,28 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,fancyhdr}
+\theoremstyle{definition}
+\newtheorem{problem}{Problem}
+\pagestyle{fancy}\fancyhf{}\lhead{Your Name}\chead{Course 101}\rhead{Problem Set 1}\cfoot{\thepage}
+
+\begin{document}
+\begin{problem}
+Prove that $\sqrt{2}$ is irrational.
+\end{problem}
+\begin{proof}
+Suppose $\sqrt{2} = p/q$ in lowest terms. Then $p^2 = 2q^2$, so $p$ is even, say $p = 2k$. Then $q^2 = 2k^2$, so $q$ is even too, which contradicts lowest terms.
+\end{proof}
+
+\begin{problem}
+Show that $\displaystyle\sum_{k=1}^{n} k = \frac{n(n+1)}{2}$.
+\end{problem}
+\begin{proof}
+By induction. The case $n = 1$ is clear. If it holds for $n$, then
+\[ \sum_{k=1}^{n+1} k = \frac{n(n+1)}{2} + (n+1) = \frac{(n+1)(n+2)}{2}. \qedhere \]
+\end{proof}
+
+\begin{problem}
+Find the eigenvalues of $A = \begin{pmatrix} 2 & 1 \\ 1 & 2 \end{pmatrix}$.
+\end{problem}
+\textit{Solution.} $\det(A - \lambda I) = (2-\lambda)^2 - 1 = 0$, so $\lambda \in \{1, 3\}$.
+\end{document}

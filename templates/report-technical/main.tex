@@ -1,0 +1,41 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{booktabs,tabularx,xcolor,titlesec,fancyhdr,tikz}
+\usepackage[hidelinks]{hyperref}
+\definecolor{ink}{HTML}{14506B}
+\titleformat{\section}{\color{ink}\Large\bfseries}{\thesection}{0.8em}{}
+\pagestyle{fancy}\fancyhf{}\lhead{\small Project name}\rhead{\small Technical report TR-001}\cfoot{\thepage}
+\setlength{\parindent}{0pt}\setlength{\parskip}{6pt}
+
+\begin{document}
+\begin{tikzpicture}
+  \node[fill=ink,text=white,text width=\linewidth-24pt,inner sep=12pt,align=left]{%
+    {\LARGE\bfseries Title of the Report}\\[4pt] Prepared by Your Name \textbullet\ Version 1.0 \textbullet\ \today};
+\end{tikzpicture}
+
+\section*{Executive summary}
+Three or four sentences a busy reader can act on: what was examined, what was found and what you recommend.
+
+\tableofcontents
+
+\section{Background}
+This paragraph stands in for your own text. Say what the problem is, why it matters to the reader, and what is missing from the work that already exists. Keep one idea to a paragraph and lead with it, so that a reader who skims the first sentences still follows the argument.
+
+\section{Findings}
+\begin{tabularx}{\linewidth}{lXl}
+\toprule
+No. & Finding & Severity\\
+\midrule
+1 & The nightly job runs out of memory on large inputs. & High\\
+2 & Two services keep their own copy of the same settings. & Medium\\
+3 & The setup guide names a tool that is no longer used. & Low\\
+\bottomrule
+\end{tabularx}
+
+\section{Recommendations}
+\begin{enumerate}
+  \item Process the input in pieces, and add a test with a large file.
+  \item Keep the settings in one place.
+  \item Update the guide and check it on a clean machine.
+\end{enumerate}
+\end{document}

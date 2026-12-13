@@ -153,130 +153,56 @@ std::vector<std::string> scanBibFiles(std::string_view text) {
     return out;
 }
 
-const std::vector<Template>& templates() {
-    static const std::vector<Template> v = {
-        {"Academic Research Paper", "Article", "Standard scientific paper format with AMS equations, abstract, figures, and BibTeX citations.",
-         R"tex(\documentclass[11pt,a4paper]{article}
-\usepackage[utf8]{inputenc}
-\usepackage{amsmath,amssymb,amsfonts}
-\usepackage{graphicx}
-\usepackage{xcolor}
-\usepackage{hyperref}
-\usepackage{booktabs}
-
-\hypersetup{
-    colorlinks=true,
-    linkcolor=teal,
-    urlcolor=blue,
-    citecolor=teal
+std::vector<Template> loadTemplates(const std::string& dir) {
+    namespace fs = std::filesystem;
+    std::vector<Template> out;
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator(dir, ec)) {
+        std::ifstream in(e.path() / "template.txt");
+        if (!in || !fs::is_regular_file(e.path() / "main.tex", ec)) continue;
+        Template t{e.path().filename().string(), "", "Other", "", e.path().string()};
+        for (std::string line; std::getline(in, line);) {
+            const auto eq = line.find('=');
+            if (eq == std::string::npos) continue;
+            const std::string k = line.substr(0, eq), v = trim(std::string_view(line).substr(eq + 1));
+            if (k == "name") t.name = v;
+            else if (k == "category") t.category = v;
+            else if (k == "description") t.description = v;
+            else if (k == "order") std::from_chars(v.data(), v.data() + v.size(), t.order);
+        }
+        if (!t.name.empty()) out.push_back(std::move(t));
+    }
+    std::ranges::sort(out, [](const Template& a, const Template& b) { return std::tie(a.order, a.name) < std::tie(b.order, b.name); });
+    return out;
 }
 
-\title{\textbf{Deep Learning for Automated Typography}}
-\author{\textbf{Alex Morgan}$^1$, \textbf{Jordan Lee}$^2$ \\
-\small $^1$Department of Computer Science \\
-\small $^2$Institute for Advanced Computation}
-\date{\today}
+std::vector<std::string> templateFiles(const Template& t) {
+    namespace fs = std::filesystem;
+    std::vector<std::string> out;
+    std::error_code ec;
+    for (const auto& e : fs::recursive_directory_iterator(t.dir, ec)) {
+        if (!e.is_regular_file(ec)) continue;
+        const std::string rel = e.path().lexically_relative(t.dir).generic_string();
+        if (rel != "template.txt" && rel != "preview.png") out.push_back(rel);
+    }
+    std::ranges::sort(out);
+    return out;
+}
 
-\begin{document}
-\maketitle
-
-\begin{abstract}
-We present a novel approach to local, offline document composition with zero-latency compilation.
-\end{abstract}
-
-\section{Introduction}
-Typesetting scientific manuscripts requires typographic precision and instant feedback.
-
-\section{Mathematical Formulation}
-\begin{equation}
-\label{eq:integral}
-\int_{-\infty}^\infty e^{-x^2} dx = \sqrt{\pi}
-\end{equation}
-Equation~\eqref{eq:integral} forms the foundation of Gaussian analysis.
-
-\end{document}
-)tex"},
-        {"Professional Curriculum Vitae", "Resume", "Clean, high-impact one-page curriculum vitae for software engineers and researchers.",
-         R"tex(\documentclass[10pt,a4paper]{article}
-\usepackage[margin=0.75in]{geometry}
-\usepackage{enumitem}
-\usepackage{xcolor}
-\usepackage{hyperref}
-
-\begin{document}
-\pagestyle{empty}
-
-{\LARGE \textbf{Jane Developer}} \\
-{\small Email: \href{mailto:jane@example.com}{jane@example.com} | GitHub: github.com/janedev}
-
-\vspace{8pt}\hrule\vspace{8pt}
-
-\section*{Technical Skills}
-\textbf{Languages:} C++20, Rust, Python, TypeScript \\
-\textbf{Frameworks:} Qt6, CMake, Ninja, PyTorch
-
-\section*{Experience}
-\textbf{Senior Systems Engineer} \hfill \textbf{2022 -- Present} \\
-High-Performance Computing Group \\
-\begin{itemize}[leftmargin=1.5em,noitemsep]
-  \item Architected native C++ typesetting engine delivering 25x faster turnaround.
-  \item Designed zero-allocation in-memory synchronization layer.
-\end{itemize}
-
-\end{document}
-)tex"},
-        {"Problem Set / Homework", "Assignment", "Structured layout for mathematics, physics, and computer science problem solutions.",
-         R"tex(\documentclass[11pt]{article}
-\usepackage[margin=1in]{geometry}
-\usepackage{amsmath,amssymb,amsthm}
-\usepackage{enumerate}
-
-\theoremstyle{definition}
-\newtheorem{problem}{Problem}
-
-\title{\textbf{Problem Set 1: Discrete Mathematics}}
-\author{Student Name}
-\date{\today}
-
-\begin{document}
-\maketitle
-
-\begin{problem}
-Prove that $\sqrt{2}$ is irrational.
-\end{problem}
-
-\begin{proof}
-Assume towards contradiction that $\sqrt{2} = \frac{p}{q}$ in lowest terms...
-\end{proof}
-
-\end{document}
-)tex"},
-        {"Beamer Presentation", "Slides", "A title slide and two content slides with the Madrid theme.",
-         R"tex(\documentclass{beamer}
-\usetheme{Madrid}
-\title{A Short Talk}
-\author{Your Name}
-\date{\today}
-
-\begin{document}
-\frame{\titlepage}
-
-\begin{frame}{Outline}
-  \tableofcontents
-\end{frame}
-
-\section{Motivation}
-\begin{frame}{Why this matters}
-  \begin{itemize}
-    \item A first point
-    \item A second point
-  \end{itemize}
-\end{frame}
-
-\end{document}
-)tex"},
-    };
-    return v;
+std::string createProject(const Template& t, const std::string& dest) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    if (fs::exists(dest, ec) && (!fs::is_directory(dest, ec) || !fs::is_empty(dest, ec))) return "That folder already exists and is not empty";
+    const auto files = templateFiles(t);
+    if (files.empty()) return "The template has no files";
+    for (const auto& rel : files) {
+        const fs::path to = fs::path(dest) / rel;
+        fs::create_directories(to.parent_path(), ec);
+        if (!ec) fs::copy_file(fs::path(t.dir) / rel, to, ec);
+        if (ec) return "Cannot create " + to.string() + ": " + ec.message();
+        fs::permissions(to, fs::perms::owner_write, fs::perm_options::add, ec);   // installed templates can be read-only
+    }
+    return {};
 }
 
 std::string newDocument(std::string_view title) {

@@ -1,0 +1,45 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath,booktabs,tikz}
+
+\title{Experiment 1: Period of a Simple Pendulum}
+\author{Your Name \\ Partner: Partner Name \\ Group B}
+\date{\today}
+
+\begin{document}
+\maketitle
+\section{Aim}
+To find how the period of a pendulum depends on its length and to estimate $g$.
+\section{Apparatus}
+String, bob, clamp stand, metre rule, stopwatch.
+\section{Theory}
+For small swings,
+\begin{equation}
+  T = 2\pi\sqrt{\frac{L}{g}} .
+\end{equation}
+\section{Method}
+Time twenty swings for each length and repeat three times.
+\section{Results}
+\begin{center}
+\begin{tabular}{ccc}
+\toprule
+$L$ (m) & $T$ (s) & $T^2$ (s\textsuperscript{2})\\
+\midrule
+0.20 & 0.90 & 0.81\\
+0.40 & 1.27 & 1.61\\
+0.60 & 1.56 & 2.43\\
+0.80 & 1.80 & 3.24\\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{center}
+\begin{tikzpicture}[xscale=7,yscale=1.1]
+  \draw[->] (0,0) -- (0.95,0) node[right]{$L$};
+  \draw[->] (0,0) -- (0,3.7) node[above]{$T^2$};
+  \draw[thick] (0,0) -- (0.85,3.43);
+  \foreach \x/\y in {0.2/0.81,0.4/1.61,0.6/2.43,0.8/3.24} \fill[red!70!black] (\x,\y) ellipse (0.008 and 0.05);
+\end{tikzpicture}
+\end{center}
+\section{Discussion}
+The slope of the line is $4\pi^2/g$, giving $g \approx 9.8\,\mathrm{m\,s^{-2}}$. Discuss the sources of error here.
+\end{document}

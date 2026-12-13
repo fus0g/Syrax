@@ -1,0 +1,32 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.6cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,xcolor,tcolorbox}
+\usepackage[hidelinks]{hyperref}
+\newtheorem{theorem}{Theorem}[section]
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\title{Lecture Notes: Real Analysis}
+\author{Your Name}
+\date{Week 1}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\section{Sequences}
+\begin{definition}
+A sequence $(a_n)$ \emph{converges} to $L$ if for every $\varepsilon > 0$ there is an $N$ with $|a_n - L| < \varepsilon$ for all $n \ge N$.
+\end{definition}
+\begin{example}
+The sequence $a_n = 1/n$ converges to $0$.
+\end{example}
+\begin{theorem}
+A sequence has at most one limit.
+\end{theorem}
+\begin{proof}
+If $L \ne M$ were both limits, take $\varepsilon = |L-M|/2$ and use the triangle inequality.
+\end{proof}
+\begin{tcolorbox}[colback=yellow!8,colframe=orange!70!black,title=Remember]
+The order of the quantifiers matters: $N$ may depend on $\varepsilon$.
+\end{tcolorbox}
+\end{document}

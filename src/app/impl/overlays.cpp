@@ -35,7 +35,7 @@ void App::openMenu(int which, const Rect& anchor) {
     Tab* t = cur();
     const bool hasText = t && t->doc;
     if (which == BMenuFile) {
-        menu_.items = {item("New File...", MNewFile, "Ctrl+N"), item("New from Template...", MTemplates, "Ctrl+Shift+N"), item("New Untitled Document", MNewDoc), sep(),
+        menu_.items = {item("New File...", MNewFile, "Ctrl+N"), item("New Project...", MTemplates, "Ctrl+Shift+N"), item("New Untitled Document", MNewDoc), sep(),
                        item("Open Project...", MProjects, "Ctrl+Shift+P"), item("Open Folder...", MOpenFolder, "Ctrl+O"), item("Open File...", MOpenFile, "Ctrl+Shift+O"), sep(),
                        item("Save", MSave, "Ctrl+S", hasText), item("Save As...", MSaveAs, "", hasText), item("Save All", MSaveAll, "Ctrl+Shift+S"), sep(),
                        item("Close Tab", MCloseTab, "Ctrl+W", t != nullptr), item("Close Project", MCloseProject, "", tree_.isOpen()), sep(), item("Quit", MQuit, "Ctrl+Q")};
@@ -440,7 +440,6 @@ void App::openDialog(DialogKind k) {
     closeCompletion();
     dialog_ = k;
     dialogOpened_ = Clock::now();
-    if (k == DialogKind::Templates) { dlgSel_ = 0; dlgName_.set(root_.empty() ? "" : (fs::exists(fs::path(root_) / "main.tex") ? "chapter.tex" : "main.tex")); }
 }
 
 void App::addRecentProject(const std::string& dir) {
@@ -505,15 +504,7 @@ void App::runPending(bool save) {
 }
 
 bool App::dialogKey(const KeyEvent& k) {
-    if (dialog_ == DialogKind::Templates) {
-        const int n = static_cast<int>(tex::templates().size());
-        if (k.key == Key::Escape) { closeDialog(); return true; }
-        if (k.key == Key::Up) { dlgSel_ = (dlgSel_ + n - 1) % n; return true; }
-        if (k.key == Key::Down) { dlgSel_ = (dlgSel_ + 1) % n; return true; }
-        if (k.key == Key::Enter) { const std::string name = dlgName_.text; const int sel = dlgSel_; closeDialog(); applyTemplate(sel, name); return true; }
-        dlgName_.key(k, [this] { return win_.clipboard(); }, [this](const std::string& t) { win_.setClipboard(t); });
-        return true;
-    }
+    if (dialog_ == DialogKind::NewProject) { newProjectKey(k); return true; }
     if (dialog_ == DialogKind::Projects) {
         if (k.key == Key::Escape) closeDialog();
         else if (k.key == Key::Tab) { projTab_ = 1 - projTab_; recentScroll_ = 0; }
@@ -539,13 +530,7 @@ bool App::dialogKey(const KeyEvent& k) {
 
 void App::dialogClick(int id, bool dbl) {
     switch (dialog_) {
-        case DialogKind::Templates:
-            if (id >= BDlgRow0 && id < BDlgRow0 + static_cast<int>(tex::templates().size())) {
-                dlgSel_ = id - BDlgRow0;
-                if (dbl) { const std::string name = dlgName_.text; const int sel = dlgSel_; closeDialog(); applyTemplate(sel, name); }
-            } else if (id == BDlgOk) { const std::string name = dlgName_.text; const int sel = dlgSel_; closeDialog(); applyTemplate(sel, name); }
-            else if (id == BDlgCancel || id == -1) closeDialog();
-            break;
+        case DialogKind::NewProject: newProjectClick(id, dbl); break;
         case DialogKind::Projects:
             if (id >= BDlgProjTab0 && id < BDlgProjTab0 + 2) { projTab_ = id - BDlgProjTab0; recentScroll_ = 0; }
             else if (id >= BDlgRecentDel0 && id < BDlgRecentDel0 + 200) {
@@ -588,64 +573,7 @@ void App::drawDialog() {
     const Rect area{0, 0, W, H};
     ui::dimBackdrop(p, dstyle_, area);
     const float bh = std::round(uiH() + 16 * s);
-    if (dialog_ == DialogKind::Templates) {
-        const Rect r = ui::modalPanel(hits_, area, s, 800, 520);
-        ui::splitPanel(p, dstyle_, r, std::round(260 * s));
-        const float side = std::round(260 * s), gap = std::round(6 * s);
-        const Rect sideR{r.x, r.y, side, r.h}, mainR{r.x + side + gap, r.y, r.w - side - gap, r.h};
-        float y = r.y + std::round(18 * s);
-        p.label(sideR.x + std::round(18 * s), y, uiH(), "Templates", theme::text);
-        y += uiH() + std::round(14 * s);
-        const auto& all = tex::templates();
-        for (std::size_t i = 0; i < all.size(); ++i) {
-            const Rect row{sideR.x + std::round(8 * s), y, sideR.w - std::round(16 * s), std::round(uiH() * 2 + 14 * s)};
-            ui::sectionRow(p, hits_, dstyle_, row, "", BDlgRow0 + static_cast<int>(i), static_cast<int>(i) == dlgSel_);
-            p.label(row.x + std::round(14 * s), row.y + std::round(6 * s), uiH(), all[i].name, static_cast<int>(i) == dlgSel_ ? theme::text : theme::dim, row.right() - 8 * s);
-            p.label(row.x + std::round(14 * s), row.y + std::round(8 * s) + uiH(), uiH(), all[i].category, theme::lineNum);
-            y += row.h + std::round(4 * s);
-        }
-        // preview on the right
-        const auto& t = all[static_cast<std::size_t>(std::clamp(dlgSel_, 0, static_cast<int>(all.size()) - 1))];
-        float py = mainR.y + std::round(18 * s);
-        p.label(mainR.x + std::round(20 * s), py, uiH(), t.name, theme::text);
-        py += uiH() + std::round(4 * s);
-        p.label(mainR.x + std::round(20 * s), py, uiH(), t.description, theme::dim, mainR.right() - std::round(20 * s));
-        py += uiH() + std::round(14 * s);
-        const Rect code{mainR.x + std::round(16 * s), py, mainR.w - std::round(32 * s), mainR.bottom() - py - bh - std::round(34 * s)};
-        fill(code, Color::rgb(0x07080a), 8 * s);
-        std::istringstream in(t.body);
-        std::string line;
-        float ly = code.y + std::round(8 * s);
-        TextDocument tmp;
-        tmp.lang = langForPath("x.tex");
-        tmp.hl.setLang(tmp.lang);
-        tmp.buf.setText(t.body);
-        std::vector<Tok> toks;
-        int ln = 0;
-        while (std::getline(in, line) && ly + lh() < code.bottom() - 4 * s) {
-            tmp.hl.highlight(tmp.buf, ln, toks);
-            float x = code.x + std::round(12 * s);
-            std::size_t i = 0;
-            while (i < line.size() && x < code.right() - 6 * s) {
-                std::size_t j = i;
-                const Tok tk = i < toks.size() ? toks[i] : Tok::Normal;
-                while (j < line.size() && (j < toks.size() ? toks[j] : Tok::Normal) == tk) j = utf8Next(line, j);
-                x = dl_.text(font_, x, ly, std::string_view(line).substr(i, j - i), theme::syntax(tk), code.right() - 6 * s);
-                i = j;
-            }
-            ly += lh();
-            ++ln;
-        }
-        // file name and buttons
-        const float by = mainR.bottom() - bh - std::round(16 * s);
-        const float nameW = std::round(190 * s);
-        p.label(mainR.x + std::round(20 * s), by, bh, "File name", theme::dim);
-        ui::textField(p, hits_, dstyle_, {mainR.x + std::round(20 * s) + uiW("File name") + std::round(12 * s), by, nameW, bh}, dlgName_, true, BDlgField, root_.empty() ? "(opens as a new document)" : "main.tex", caretOn_);
-        const float bw = std::round(110 * s);
-        ui::button(p, hits_, dstyle_, {mainR.right() - std::round(16 * s) - bw, by, bw, bh}, "Use", BDlgOk, true);
-        ui::button(p, hits_, dstyle_, {mainR.right() - std::round(16 * s) - 2 * bw - std::round(8 * s), by, bw, bh}, "Cancel", BDlgCancel, false);
-        return;
-    }
+    if (dialog_ == DialogKind::NewProject) { drawNewProject(area); return; }
     if (dialog_ == DialogKind::Confirm || dialog_ == DialogKind::Message) {
         const Rect r = ui::modalPanel(hits_, area, s, 460, 172);
         p.fill(r, dstyle_.mainBg, std::round(14 * s));
@@ -743,7 +671,7 @@ void App::drawDialog() {
         static constexpr std::array<std::pair<std::string_view, std::string_view>, 32> keys = {{
             {"Ctrl+Enter / F5", "Compile"}, {"Ctrl+Alt+J", "Jump from the source to the PDF"}, {"Ctrl+click in the PDF", "Jump from the PDF to the source"}, {"Double / triple click in the PDF", "Select a word / a paragraph"},
             {"Ctrl+S", "Save"}, {"Ctrl+Shift+S", "Save all"}, {"Ctrl+O", "Open folder"}, {"Ctrl+Alt+O", "Open file"},
-            {"Ctrl+N", "New file"}, {"Ctrl+Shift+N", "New from template"}, {"Ctrl+W", "Close tab"}, {"Ctrl+Tab", "Next tab"},
+            {"Ctrl+N", "New file"}, {"Ctrl+Shift+N", "New project from a template"}, {"Ctrl+W", "Close tab"}, {"Ctrl+Tab", "Next tab"},
             {"Ctrl+Alt+P", "Show or hide the PDF"}, {"Ctrl+J", "Problems and log"},
             {"Ctrl+F / Ctrl+H", "Find / replace"}, {"Ctrl+G", "Go to line"}, {"Ctrl+Space", "Completion"},
             {"Ctrl+/", "Comment lines"}, {"Ctrl+D", "Duplicate lines"}, {"Alt+Up / Down", "Move lines"},
@@ -924,7 +852,7 @@ void App::drawProjects(const Rect& r) {
     float by = sub + uiH() + 40 * s;
     for (const auto& [label, keys, id, glyph, primary] : {std::tuple<const char*, const char*, int, char32_t, bool>{"Open Folder", "Ctrl+O", BOpenFolder, mdi::FolderOpen, true},
                                                          {"Open File", "Ctrl+Shift+O", BOpenFile, mdi::File, false},
-                                                         {"From Template", "Ctrl+Shift+N", BTemplates, mdi::Doc, false},
+                                                         {"New Project", "Ctrl+Shift+N", BTemplates, mdi::Doc, false},
                                                          {"New Document", "", BNewDoc, mdi::File, false}}) {
         ui::actionRow(p, hits_, dstyle_, {lx, by, cw0, rowH}, label, keys, id, glyph, primary);
         by += rowH + 10 * s;

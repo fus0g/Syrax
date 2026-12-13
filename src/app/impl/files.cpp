@@ -306,18 +306,6 @@ void App::deleteEntry(const std::string& path) {
     tree_.refresh();
 }
 
-void App::applyTemplate(int index, const std::string& fileName) {
-    const auto& all = tex::templates();
-    if (index < 0 || index >= static_cast<int>(all.size())) return;
-    if (root_.empty()) {   // no project: make it a new untitled document holding the template
-        newUntitled();
-        if (TextDocument* d = doc()) { d->buf.setText(all[static_cast<std::size_t>(index)].body); d->gotoLine(0); }
-        return;
-    }
-    std::string name = fileName.empty() ? "main.tex" : fileName;
-    createFile(name, false, all[static_cast<std::size_t>(index)].body);
-}
-
 void App::revealCurrent() {
     Tab* t = cur();
     if (!t || t->path.empty() || !tree_.isOpen()) return;

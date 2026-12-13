@@ -1,0 +1,4 @@
+name=Homework / Problem Set
+category=Academic
+order=40
+description=Numbered problems with solutions and proofs.

@@ -1,0 +1,68 @@
+\documentclass[preprint,11pt]{elsarticle}
+\usepackage{amsmath,graphicx,booktabs,tikz}
+\journal{Journal of Examples}
+
+\begin{document}
+\begin{frontmatter}
+\title{A Clear and Specific Title for Your Article}
+\author[a]{First Author}
+\author[b]{Second Author}
+\affiliation[a]{organization={Example University}, city={Your City}}
+\affiliation[b]{organization={Sample Institute}, city={Other City}}
+\begin{abstract}
+One paragraph: the problem, what you did, the main result with a number, and what follows from it.
+\end{abstract}
+\begin{keyword}
+first keyword \sep second keyword \sep third keyword
+\end{keyword}
+\end{frontmatter}
+
+\section{Introduction}
+This paragraph stands in for your own text. Say what the problem is, why it matters to the reader, and what is missing from the work that already exists. Keep one idea to a paragraph and lead with it, so that a reader who skims the first sentences still follows the argument. Earlier work~\cite{example2021,sample2023} is a starting point.
+
+Our contributions are:
+\begin{itemize}
+  \item a first contribution, stated as a claim that can be checked;
+  \item a second contribution, with the evidence for it in Section~\ref{sec:results}.
+\end{itemize}
+
+\section{Method}
+Describe the choices you made and the reasons for them. Someone else should be able to repeat the work from this description alone: list the data, the tools and their versions, and every setting that changes the result.
+\begin{equation}
+  T_{\mathrm{total}} = T_{\mathrm{render}} + T_{\mathrm{copy}} + T_{\mathrm{wait}} \label{eq:cost}
+\end{equation}
+Equation~\eqref{eq:cost} is an example of a numbered equation.
+
+\section{Results}\label{sec:results}
+Table~\ref{tab:results} and Figure~\ref{fig:growth} show how to present measurements.
+\begin{table}[htbp]
+  \centering
+  \caption{Time per item (lower is better).}\label{tab:results}
+  \begin{tabular}{lrr}
+    \toprule
+    Method & Mean (ms) & Error (\%) \\
+    \midrule
+    Baseline & 27.5 & 4.1 \\
+    Proposed & 19.8 & 3.9 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+\begin{figure}[htbp]
+  \centering
+  \resizebox{0.85\linewidth}{!}{%
+\begin{tikzpicture}
+  \draw[->] (0,0) -- (6,0) node[right]{\small input};
+  \draw[->] (0,0) -- (0,3.2) node[above]{\small time};
+  \draw[thick,blue!70!black] plot coordinates {(0.3,0.4) (1.5,0.8) (2.8,1.1) (4.1,1.9) (5.4,2.7)};
+  \draw[thick,dashed,orange!80!black] plot coordinates {(0.3,0.6) (1.5,1.3) (2.8,1.9) (4.1,2.5) (5.4,3.0)};
+\end{tikzpicture}
+}
+  \caption{Running time against input size.}\label{fig:growth}
+\end{figure}
+
+\section{Conclusion}
+State what was shown, where it stops being true, and what should be done next.
+
+\bibliographystyle{elsarticle-num}
+\bibliography{references}
+\end{document}

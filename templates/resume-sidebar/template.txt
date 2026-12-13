@@ -1,0 +1,4 @@
+name=Sidebar Resume
+category=Resume
+order=11
+description=Coloured side column for contact and skills, experience beside it.

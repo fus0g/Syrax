@@ -1,0 +1,4 @@
+name=ACM Paper
+category=Research Paper
+order=22
+description=The acmart two-column proceedings style.

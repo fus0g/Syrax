@@ -1,0 +1,46 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{enumitem,titlesec,xcolor}
+\usepackage[hidelinks]{hyperref}
+\definecolor{ink}{HTML}{7A1F2B}
+\titleformat{\section}{\color{ink}\normalsize\bfseries\MakeUppercase}{}{0pt}{}
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+\setlength{\parindent}{0pt}
+% \row{When}{What}
+\newcommand{\row}[2]{\noindent\hangindent=3.2cm\makebox[3.2cm][l]{\small #1}#2\par\vspace{3pt}}
+
+\begin{document}
+{\LARGE Dr.\ Noor Lindqvist}\par\vspace{4pt}
+Department of Example Studies, Example University\\
+noor@example.edu \quad \href{https://example.edu}{example.edu/\textasciitilde noor}
+\par\vspace{6pt}{\color{ink}\hrule height 1pt}
+
+\section{Research interests}
+Measurement methods, reproducibility, and software for scientific work.
+
+\section{Appointments}
+\row{2023 -- now}{Lecturer, Example University}
+\row{2020 -- 2023}{Postdoctoral researcher, Sample Research Institute}
+
+\section{Education}
+\row{2016 -- 2020}{PhD, Example University. Thesis: \textit{A Title for the Thesis}}
+\row{2012 -- 2016}{BSc, Another University, with distinction}
+
+\section{Publications}
+\begin{enumerate}[leftmargin=1.6em]
+  \item \textbf{N. Lindqvist} and S. Rivera. ``A placeholder study of careful measurement.'' \textit{Journal of Examples} 12(3), 2024.
+  \item \textbf{N. Lindqvist}. ``Replace this entry with your own.'' \textit{Proceedings of the Example Conference}, 2023.
+  \item R. Tanaka and \textbf{N. Lindqvist}. ``An invented result.'' \textit{Example Letters} 4, 2021.
+\end{enumerate}
+
+\section{Grants and awards}
+\row{2024}{Early Career Grant, Example Foundation (EUR 80,000)}
+\row{2020}{Best thesis prize, Faculty of Science}
+
+\section{Teaching}
+\row{2023 -- now}{Research Methods (lecturer, 90 students)}
+\row{2021 -- 2023}{Statistical Computing (guest lectures)}
+
+\section{Service}
+Reviewer for two journals; organiser of a yearly workshop on reproducible research.
+\end{document}

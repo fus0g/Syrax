@@ -87,7 +87,7 @@ enum Btn : int {
     BToolsDl0 = 59200, BToolsPkg0 = 59260, BToolsRecheck = 59230, BToolsCopy, BToolsMute,
     BToolCompile, BToolStop, BToolSync, BToolAuto, BToolMain,
     BDlgOk, BDlgCancel, BDlgDiscard, BDlgField, BDlgF0 = 900, BDlgChk0 = 950,   // wizard fields and check boxes: + i
-    BDlgRow0 = 1000,   // template rows: BDlgRow0 + i
+    BTplCard0 = 61000, BTplCat0 = 61200, BTplName = 61300, BTplDir, BTplBrowse, BTplAsFile,   // New Project
     BOutlineRow0 = 20000, BSymGroup0 = 29000, BSymbol0 = 30000, BImgRow0 = 40000, BDlgRecent0 = 70000, BDlgRecentDel0 = 70200, BDlgProjTab0 = 70400, BPdfFind = 59001,
     BHelpRow0 = 300000,
     BProblemRow0 = 100000,                                          // problem rows: BProblemRow0 + i
@@ -108,7 +108,7 @@ struct Tab {
 // Where the update notification is (impl/updates.cpp).
 enum class UpdateStage { Off, Checking, UpToDate, Failed, Available, Downloading, Installing, Terminal, Done };
 enum class PromptKind { None, Find, Replace, GotoLine, NewFile, NewFolder, Rename, PdfFind, PdfNote, PdfGoto };
-enum class DialogKind { None, Templates, Confirm, Message, Shortcuts, Table, Figure, WordCount, Projects, Tools };
+enum class DialogKind { None, NewProject, Confirm, Message, Shortcuts, Table, Figure, WordCount, Projects, Tools };
 
 // What the confirm dialog will do once the user decides.
 struct PendingAction {
@@ -186,7 +186,25 @@ private:
     void createFile(const std::string& name, bool folder, const std::string& body = {});
     void renameEntry(const std::string& from, const std::string& newName);
     void deleteEntry(const std::string& path);
-    void applyTemplate(int index, const std::string& fileName);
+    // ---- New Project (impl/projects.cpp): a gallery of templates with a picture of each
+    std::vector<tex::Template> tpls_;
+    std::vector<std::string> tplCats_;
+    std::vector<int> tplShown_;                    // the templates of the chosen category
+    int tplCat_ = 0, tplSel_ = 0, tplRow_ = 0;     // tplSel_ indexes tplShown_
+    darksister::ui::CardGrid tplGrid_;
+    darksister::LineEdit projDir_;
+    std::string projectsDir_, tplError_;
+    std::unordered_map<std::string, darksister::ImageLevels> tplPics_;
+    void openNewProject();
+    void filterTemplates();
+    void newProjectClick(int id, bool dbl);
+    void newProjectKey(const darksister::KeyEvent& k);
+    void newProjectScroll(float dy);
+    void drawNewProject(const Rect& area);
+    void createFromTemplate();
+    void addTemplateAsFile();
+    void drawTemplatePicture(const tex::Template& t, const Rect& box);
+    std::string projectName(const tex::Template& t) const;
     std::string dirForNew() const;
     void revealCurrent();
 
@@ -655,7 +673,7 @@ private:
     DialogKind dialog_ = DialogKind::None;
     darksister::ui::DialogStyle dstyle_ = theme::dialog();
     darksister::FileDialog fileDialog_;
-    enum class Chooser { None, Folder, File, SaveAs } chooser_ = Chooser::None;
+    enum class Chooser { None, Folder, File, SaveAs, ProjectDir } chooser_ = Chooser::None;
     int dlgSel_ = 0;
     darksister::LineEdit dlgName_;
     std::string dlgTitle_, dlgText_;

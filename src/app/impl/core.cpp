@@ -62,6 +62,7 @@ void App::loadSettings() {
         else if (k == "spellLang") spellLang_ = v;
         else if (k == "updates") checkUpdates_ = v != "0";
         else if (k == "updSkip") upSkipped_ = v;
+        else if (k == "projectsDir") projectsDir_ = v;
         else if (k == "updLatest") updLatest_ = v;
         else if (k == "updToasted") updToasted_ = v;
         else if (k == "updNotice") updNotice_ = v != "0";
@@ -77,7 +78,7 @@ void App::saveSettings() const {
     for (const auto& r : recentFiles_) recents += "recentFile=" + r + "\n";
     for (const auto& t : tabs_) if (!t->path.empty()) recents += "tab=" + t->path + "\n";
     recents += std::format("curTab={}\n", std::max(0, static_cast<int>(std::ranges::count_if(tabs_ | std::views::take(std::max(0, cur_)), [](const auto& t) { return !t->path.empty(); }))));
-    writeFile(p, recents + std::format("toolReminders={}\nupdates={}\nupdSkip={}\nupdLatest={}\nupdToasted={}\nupdNotice={}\n", toolReminders_ ? 1 : 0, checkUpdates_ ? 1 : 0, upSkipped_, updLatest_, updToasted_, updNotice_ ? 1 : 0) + std::format("autosave={}\nautosaveSec={}\n", autosave_ ? 1 : 0, autosaveSec_) + std::format("auto={}\nsidebar={}\npdf={}\nsideW={:.0f}\npdfW={:.0f}\npanelH={:.0f}\nfolder={}\nspell={}\nspellLang={}\n", autoCompile_ ? 1 : 0, sidebar_ ? 1 : 0, pdfShown_ ? 1 : 0, sideW_,
+    writeFile(p, recents + std::format("projectsDir={}\n", projectsDir_) + std::format("toolReminders={}\nupdates={}\nupdSkip={}\nupdLatest={}\nupdToasted={}\nupdNotice={}\n", toolReminders_ ? 1 : 0, checkUpdates_ ? 1 : 0, upSkipped_, updLatest_, updToasted_, updNotice_ ? 1 : 0) + std::format("autosave={}\nautosaveSec={}\n", autosave_ ? 1 : 0, autosaveSec_) + std::format("auto={}\nsidebar={}\npdf={}\nsideW={:.0f}\npdfW={:.0f}\npanelH={:.0f}\nfolder={}\nspell={}\nspellLang={}\n", autoCompile_ ? 1 : 0, sidebar_ ? 1 : 0, pdfShown_ ? 1 : 0, sideW_,
                              pdfW_, panelH_, lastRoot_, spellOn_ ? 1 : 0, spellLang_));
 }
 
@@ -221,6 +222,7 @@ bool App::update(Clock::time_point now, float dt) {
             const Chooser c = std::exchange(chooser_, Chooser::None);
             if (!path.empty()) {
                 if (c == Chooser::Folder) openProject(path);
+                else if (c == Chooser::ProjectDir) { projDir_.set(path); tplError_.clear(); }
                 else if (c == Chooser::File) openPath(path);
                 else if (c == Chooser::SaveAs) {
                     if (Tab* t = cur(); t && t->doc) {
@@ -477,7 +479,15 @@ void App::command(std::string_view c) {
     else if (c == "new-file") openPrompt(PromptKind::NewFile, "untitled.tex");
     else if (c == "new-folder") openPrompt(PromptKind::NewFolder, "folder");
     else if (c == "new-untitled") newUntitled();
-    else if (c == "templates") openDialog(DialogKind::Templates);
+    else if (c == "templates" || c == "new-project") openNewProject();
+    else if (c.starts_with("newproject:")) {   // test hook: newproject:<template id>:<parent folder>
+        openNewProject();
+        const std::string rest(c.substr(11));
+        const auto colon = rest.find(':');
+        for (std::size_t i = 0; i < tplShown_.size(); ++i) if (tpls_[static_cast<std::size_t>(tplShown_[i])].id == rest.substr(0, colon)) tplSel_ = static_cast<int>(i);
+        if (colon != std::string::npos) projDir_.set(rest.substr(colon + 1));
+        createFromTemplate();
+    }
     else if (c == "compile") startCompile(false);
     else if (c == "auto") { autoCompile_ = !autoCompile_; setMessage(autoCompile_ ? "Auto compile on: compiles whenever a file is saved (Ctrl+S or autosave)" : "Auto compile off"); }
     else if (c == "find") openPrompt(PromptKind::Find);
@@ -654,6 +664,11 @@ void App::screenshot(const Options& opt) {
             if (spec.size() == 1) { k.key = Key::Char; k.ch = static_cast<char32_t>(spec[0]); k.text = spec; }
             else if (spec == "enter") k.key = Key::Enter;
             else if (spec == "backslash") { k.key = Key::Char; k.ch = '\\'; k.text = "\\"; }
+            else if (spec == "up") k.key = Key::Up;
+            else if (spec == "down") k.key = Key::Down;
+            else if (spec == "right") k.key = Key::Right;
+            else if (spec == "tab") k.key = Key::Tab;
+            else if (spec == "escape") k.key = Key::Escape;
             onKey(k);
         } else if (cmd.starts_with("type:")) {
             for (const char ch : cmd.substr(5)) { KeyEvent k; k.key = Key::Char; k.ch = static_cast<char32_t>(ch); k.text = std::string(1, ch); onKey(k); }

@@ -1,0 +1,4 @@
+name=Springer LNCS Paper
+category=Research Paper
+order=23
+description=The llncs style used by many computer science proceedings.

@@ -1,0 +1,4 @@
+name=Technical Report
+category=Thesis & Report
+order=31
+description=Cover block, executive summary, numbered sections and a findings table.

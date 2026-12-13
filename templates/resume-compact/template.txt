@@ -1,0 +1,4 @@
+name=Developer Resume
+category=Resume
+order=12
+description=Tight one-page layout with a skills table. For engineers with many projects.

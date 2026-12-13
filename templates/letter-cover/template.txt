@@ -1,0 +1,4 @@
+name=Cover Letter
+category=Letter
+order=60
+description=Letterhead and four short paragraphs for a job application.

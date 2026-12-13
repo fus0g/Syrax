@@ -1,0 +1,55 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=1.4cm]{geometry}
+\usepackage{enumitem,titlesec,xcolor,tabularx}
+\usepackage[hidelinks]{hyperref}
+\definecolor{ink}{HTML}{1F5F8B}
+\titleformat{\section}{\color{ink}\large\bfseries}{}{0pt}{}[\vspace{-7pt}{\color{ink}\rule{\linewidth}{1pt}}]
+\titlespacing*{\section}{0pt}{8pt}{5pt}
+\setlist[itemize]{leftmargin=1.2em,itemsep=0pt,topsep=1pt,parsep=1pt}
+\setlength{\parindent}{0pt}
+\pagestyle{empty}
+
+\begin{document}
+{\LARGE\bfseries\color{ink} Sam Okafor} \hfill sam@example.com\\
+Backend Developer \hfill github.com/yourname \textbullet\ Your City
+
+\section{Skills}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\textbf{Languages} & Go, Python, Java, SQL\\
+\textbf{Data} & PostgreSQL, Redis, Kafka\\
+\textbf{Operations} & Linux, Kubernetes, Terraform, Prometheus\\
+\end{tabularx}
+
+\section{Work}
+\textbf{Backend Developer}, Example Pay \hfill 2022 -- Present
+\begin{itemize}
+  \item Designed an idempotent payment queue that removed duplicate charges.
+  \item Reduced median request time from 180 ms to 45 ms with better indexes and caching.
+  \item On call for a service handling 30 million requests a day.
+\end{itemize}
+\vspace{3pt}
+\textbf{Junior Developer}, Sample Retail \hfill 2020 -- 2022
+\begin{itemize}
+  \item Automated stock reports that took two people a full day each week.
+  \item Wrote the first integration tests; releases went from monthly to daily.
+\end{itemize}
+
+\section{Projects}
+\textbf{Tiny key-value store} \hfill Go
+\begin{itemize}
+  \item Log-structured storage with crash recovery; 80,000 writes a second on a laptop.
+\end{itemize}
+\textbf{Terminal dashboard} \hfill Python
+\begin{itemize}
+  \item Watches several servers over SSH; packaged for three Linux distributions.
+\end{itemize}
+
+\section{Education}
+\textbf{BTech Information Technology}, Example University \hfill 2016 -- 2020
+
+\section{Other}
+\begin{itemize}
+  \item Maintainer of a small open-source parsing library.
+  \item Speaker at a local developer meet-up on testing.
+\end{itemize}
+\end{document}

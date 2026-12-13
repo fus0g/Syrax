@@ -1,0 +1,4 @@
+name=Lecture Slides
+category=Presentation
+order=51
+description=Classic Beamer theme with outline, blocks and two columns.

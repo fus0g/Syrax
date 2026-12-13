@@ -1,0 +1,4 @@
+name=Formal Letter
+category=Letter
+order=61
+description=The standard letter class: addresses, subject and signature.

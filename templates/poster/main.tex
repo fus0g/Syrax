@@ -1,0 +1,33 @@
+\documentclass[25pt,a1paper,portrait]{tikzposter}
+\usepackage{booktabs}
+\title{A Clear and Specific Title for Your Poster}
+\author{First Author and Second Author}
+\institute{Example University}
+\usetheme{Simple}
+\tikzposterlatexaffectionproofoff
+
+\begin{document}
+\maketitle[width=0.95\textwidth]
+\Large
+\begin{columns}
+  \column{0.5}
+  \block{Motivation}{\Large This paragraph stands in for your own text. Say what the problem is, why it matters to the reader, and what is missing from the work that already exists. Keep one idea to a paragraph and lead with it, so that a reader who skims the first sentences still follows the argument.}
+  \block{Questions}{\Large\begin{enumerate}\item What limits the running time?\item How much does the proposed method save?\item When does it stop helping?\end{enumerate}}
+  \block{Method}{Describe the choices you made and the reasons for them. Someone else should be able to repeat the work from this description alone: list the data, the tools and their versions, and every setting that changes the result. \[ T = T_{\mathrm{render}} + T_{\mathrm{copy}} \]}
+  \column{0.5}
+  \block{Results}{
+    \begin{tikzfigure}[Running time against input size]
+      \resizebox{0.95\linewidth}{!}{%
+\begin{tikzpicture}
+  \draw[->] (0,0) -- (6,0) node[right]{\small input};
+  \draw[->] (0,0) -- (0,3.2) node[above]{\small time};
+  \draw[thick,blue!70!black] plot coordinates {(0.3,0.4) (1.5,0.8) (2.8,1.1) (4.1,1.9) (5.4,2.7)};
+  \draw[thick,dashed,orange!80!black] plot coordinates {(0.3,0.6) (1.5,1.3) (2.8,1.9) (4.1,2.5) (5.4,3.0)};
+\end{tikzpicture}
+}
+    \end{tikzfigure}
+  }
+  \block{Numbers}{\Large\centering\begin{tabular}{lrr}\toprule Method & Time (ms) & Error (\%)\\ \midrule Baseline & 27.5 & 4.1\\ Proposed & 19.8 & 3.9\\ \bottomrule\end{tabular}\par}
+  \block{Conclusion}{\Large\begin{itemize}\item The main result, in one sentence.\item Where it does not hold.\item What comes next.\end{itemize}}
+\end{columns}
+\end{document}

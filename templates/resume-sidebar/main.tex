@@ -1,0 +1,55 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[top=1.4cm,bottom=1.4cm,left=0.8cm,right=1.2cm]{geometry}
+\usepackage{enumitem,xcolor,paracol,eso-pic,tikz}
+\usepackage[hidelinks]{hyperref}
+\definecolor{side}{HTML}{23303F}
+\definecolor{mark}{HTML}{C8782E}
+\renewcommand{\familydefault}{\sfdefault}
+\setlength{\parindent}{0pt}
+\setlist[itemize]{leftmargin=1.3em,itemsep=2pt,topsep=3pt}
+\pagestyle{empty}
+\AddToShipoutPictureBG{\begin{tikzpicture}[remember picture,overlay]
+  \fill[side] (current page.north west) rectangle ([xshift=6.6cm]current page.south west);
+\end{tikzpicture}}
+\newcommand{\sidehead}[1]{\par\vspace{12pt}{\color{mark}\bfseries\MakeUppercase{#1}}\par\vspace{4pt}}
+\newcommand{\mainhead}[1]{\par\vspace{10pt}{\color{side}\large\bfseries\MakeUppercase{#1}}\par{\color{mark}\rule{2.2em}{2pt}}\par\vspace{6pt}}
+\newcommand{\job}[3]{\par\textbf{#1}\par{\color{mark}\small #2 \textbullet\ #3}\par}
+
+\begin{document}
+\columnratio{0.29}
+\setlength{\columnsep}{1.3cm}
+\begin{paracol}{2}
+\color{white}
+{\LARGE\bfseries Priya\\ Nair}\par\vspace{4pt}
+{\color{mark}Product Designer}
+\sidehead{Contact}
+priya@example.com\\ +00 000 000 000\\ Your City\\ portfolio.example.com
+\sidehead{Skills}
+Interface design\\ User research\\ Prototyping\\ Design systems\\ Accessibility
+\sidehead{Tools}
+Figma\\ HTML and CSS\\ Blender
+\sidehead{Languages}
+English (fluent)\\ Hindi (native)
+\switchcolumn
+\color{black}
+\mainhead{Profile}
+Designer who turns vague problems into screens people understand on the first try. Write three lines about your strengths here.
+\mainhead{Experience}
+\job{Lead Product Designer}{Example Studio}{2022 -- Present}
+\begin{itemize}
+  \item Redesigned onboarding; new users finishing setup rose from 41\% to 68\%.
+  \item Built a component library now shared by five product teams.
+\end{itemize}
+\vspace{6pt}
+\job{Product Designer}{Sample Company}{2019 -- 2022}
+\begin{itemize}
+  \item Ran 60 user interviews and turned them into a roadmap the whole company used.
+  \item Shipped a mobile booking flow used by 100,000 people.
+\end{itemize}
+\mainhead{Education}
+\job{BDes Interaction Design}{Example Institute}{2015 -- 2019}
+\mainhead{Selected work}
+\textbf{Transit map redesign.} A map that stays readable on a small phone in sunlight.\par\vspace{4pt}
+\textbf{Clinic check-in.} A kiosk flow that works in four languages.
+\end{paracol}
+\end{document}

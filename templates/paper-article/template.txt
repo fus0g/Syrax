@@ -1,0 +1,4 @@
+name=Research Article
+category=Research Paper
+order=20
+description=Single-column article with abstract, figure, table and BibTeX references.

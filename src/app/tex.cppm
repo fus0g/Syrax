@@ -33,10 +33,18 @@ std::vector<std::string> scanBibKeys(std::string_view bib);
 // The \bibliography{...} / \addbibresource{...} files a document names (without extension handling).
 std::vector<std::string> scanBibFiles(std::string_view text);
 
+// A starting point for a project: a folder holding template.txt (name, category, order, description), preview.png (page one)
+// and the files a new project gets.
 struct Template {
-    std::string name, category, description, body;
+    std::string id, name, category, description, dir;
+    int order = 1000;
 };
-const std::vector<Template>& templates();
+// The templates in the folders under `dir`, by order then name. Folders without a template.txt or a main.tex are skipped.
+std::vector<Template> loadTemplates(const std::string& dir);
+// The files a project made from `t` gets, relative to its folder.
+std::vector<std::string> templateFiles(const Template& t);
+// Makes the folder `dest` (new or empty) from the template. Returns why it could not, or an empty string.
+std::string createProject(const Template& t, const std::string& dest);
 
 // A document skeleton for a new .tex file.
 std::string newDocument(std::string_view title);

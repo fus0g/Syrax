@@ -1,0 +1,4 @@
+name=Research Poster
+category=Presentation
+order=52
+description=A1 portrait poster in two columns of boxes.
