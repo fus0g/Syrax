@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // syrax.app / tools - the tool check: what Syrax drives (the Tectonic TeX engine, poppler, hunspell, git), with downloads of the
 // ones that publish official Linux binaries (checksum verified, kept in ~/.local/share/syrax/tools, nothing system-wide).
+module;
+#include <stdlib.h>
 module syrax.app;
 import std;
 import darksister.draw;
@@ -15,6 +17,9 @@ namespace syrax {
 
 void App::configureTools() {
     using namespace toolchain;
+    // LanguageTool brings its own Java; its launcher would use these instead, and an older Java cannot run it.
+    ::unsetenv("JAVA_HOME");
+    ::unsetenv("JAVACMD");
     Config c;
     c.app = "syrax";
     c.tools = {

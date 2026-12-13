@@ -23,12 +23,27 @@ bool checkable(const TextDocument& d) { return (d.lang && d.lang->latex) || d.pa
 
 std::string keyOf(const TextDocument& d) { return d.path.empty() ? "/untitled/" + d.name : d.path; }
 
-// hunspell's "en_US" as LanguageTool wants it: the region only matters for the languages that have variants.
+// hunspell's "en_US" as LanguageTool wants it.
 std::string languageCode(const std::string& spell) {
     if (spell.size() < 2) return "en-US";
     const std::string two = spell.substr(0, 2);
-    if (two == "en" || two == "de" || two == "pt") return spell.size() >= 5 ? two + "-" + spell.substr(3, 2) : (two == "en" ? "en-US" : two == "de" ? "de-DE" : "pt-PT");
+    const std::string full = spell.size() >= 5 ? two + "-" + spell.substr(3, 2) : two;
+    // languages with variants: the one asked for when LanguageTool has it, else the usual one
+    static constexpr std::array<std::string_view, 13> variants = {"en-US", "en-GB", "en-AU", "en-CA", "en-NZ", "en-ZA", "de-DE", "de-AT", "de-CH", "pt-PT", "pt-BR", "pt-AO", "pt-MZ"};
+    if (std::ranges::contains(variants, full)) return full;
+    if (two == "en") return spell.size() >= 5 ? "en-GB" : "en-US";
+    if (two == "de") return "de-DE";
+    if (two == "pt") return "pt-PT";
+    // and those it only knows with their country
+    static constexpr std::array<std::string_view, 11> withCountry = {"ca-ES", "da-DK", "el-GR", "gl-ES", "pl-PL", "ro-RO", "ru-RU", "sk-SK", "sl-SI", "uk-UA", "ga-IE"};
+    for (const auto code : withCountry)
+        if (code.starts_with(two)) return std::string(code);
     return two;
+}
+
+// The rules LanguageTool reports unknown words with.
+bool spellingRule(std::string_view id) {
+    return id.starts_with("MORFOLOGIK_") || id.starts_with("HUNSPELL_") || id.ends_with("_SPELLER_RULE") || id.ends_with("_SPELLING_RULE");
 }
 
 std::string shortened(const std::string& s, std::size_t max) {
@@ -155,7 +170,7 @@ void App::grammarFound(const std::string& path, std::vector<lsp::Diagnostic> fou
     const bool hunspell = spellOn_ && spell_.available();
     for (auto& x : found) {
         // hunspell underlines spelling already, with the user's own dictionary: one underline per word
-        if (hunspell && (x.code.find("MORFOLOGIK") != std::string::npos || x.code.find("SPELLER") != std::string::npos || x.code.find("SPELLING") != std::string::npos || x.code.find("HUNSPELL") != std::string::npos)) continue;
+        if (hunspell && spellingRule(x.code)) continue;
         if (x.line < 0 || x.line >= static_cast<int>(lines.size())) continue;
         const std::string_view text = lines[static_cast<std::size_t>(x.line)];
         GrammarMark m;
