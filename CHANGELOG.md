@@ -5,6 +5,8 @@ uses [Semantic Versioning](https://semver.org/). Each release's notes on GitHub 
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-13
+
 ### Added
 - **Grammar check** with LanguageTool (ltex-ls-plus), an optional download in Tools > Check Tools (about 320 MB, Java included). It reads LaTeX, underlines grammar, punctuation and style in green, and offers fixes, "disable rule" and "hide this one" on right-click. It runs on your computer: nothing you write is sent anywhere. Spelling stays with Hunspell.
 - **New windows**: File > New Window (Ctrl+Alt+N), Open Folder in New Window, *Open in New Window* on a folder in the tree, Shift+click on a recent project, and a New Window action on the launcher. Each window is its own process.

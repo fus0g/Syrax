@@ -11,7 +11,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_CXX_MODULE_STD ON)
 
-project(Syrax VERSION 2.3.0 DESCRIPTION "LaTeX editor on darksister" LANGUAGES C CXX)
+project(Syrax VERSION 2.4.0 DESCRIPTION "LaTeX editor on darksister" LANGUAGES C CXX)
 
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
   message(FATAL_ERROR "Syrax is Linux-only (Wayland / X11 + Vulkan).")
