@@ -5,6 +5,10 @@ uses [Semantic Versioning](https://semver.org/). Each release's notes on GitHub 
 
 ## [Unreleased]
 
+### Fixed
+- A document written for pdfLaTeX that uses Times (IEEEtran, `\usepackage{times}`) lost all bold and italic without a word. Problems now says so and gives the line to add.
+- The IEEE template had this fault: its abstract was not bold.
+
 ## [2.3.0] - 2026-12-13
 
 ### Added

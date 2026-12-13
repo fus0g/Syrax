@@ -12,6 +12,7 @@ struct CompileResult {
     std::string log;            // everything the engine printed
     long long ms = 0;
     std::string error;          // the engine could not be run at all
+    int fontsLostAt = 0;        // bold and italic were lost (a pdfLaTeX document): the line of \documentclass, else 0
 };
 
 class Compiler {

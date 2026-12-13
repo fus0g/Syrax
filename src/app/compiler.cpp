@@ -6,6 +6,7 @@ module;
 module syrax.compiler;
 import std;
 import darksister.process;
+import darksister.util;
 
 namespace fs = std::filesystem;
 
@@ -17,6 +18,22 @@ fs::path exeDir() {
     const ssize_t n = ::readlink("/proc/self/exe", buf, sizeof buf - 1);
     if (n <= 0) return fs::current_path();
     return fs::path(std::string(buf, static_cast<std::size_t>(n))).parent_path();
+}
+
+// The engine is XeTeX. A document written for pdfLaTeX that asks for Times, Helvetica and the like without choosing the T1
+// encoding gets plain Latin Modern instead, silently: no bold, no italic. Returns the line of \documentclass then, else 0.
+int lostFonts(const std::string& log, const std::string& tex) {
+    const auto text = darksister::readFile(log);
+    if (!text || text->find("Font shape `TU/p") == std::string::npos) return 0;   // p..: the PostScript families
+    std::ifstream in(tex);
+    int line = 0, at = 1;
+    for (std::string l; std::getline(in, l);) {
+        ++line;
+        const std::string code = l.substr(0, l.find('%'));
+        if (code.find("{fontenc}") != std::string::npos || code.find("{fontspec}") != std::string::npos) return 0;   // chosen already
+        if (code.find("\\documentclass") != std::string::npos) at = line;
+    }
+    return at;
 }
 }  // namespace
 
@@ -50,7 +67,7 @@ bool Compiler::start(const std::string& texFile, const std::string& name) {
     std::error_code ec;
     fs::create_directories(outDir_, ec);
     darksister::ProcessOptions o;
-    o.argv = {engine, "-Z", "continue-on-errors", "--synctex", "--keep-intermediates", "--outdir", outDir_, texFile};
+    o.argv = {engine, "-Z", "continue-on-errors", "--synctex", "--keep-intermediates", "--keep-logs", "--outdir", outDir_, texFile};
     o.cwd = fs::path(texFile).parent_path().string();
     o.mergeStderr = true;
     o.niceLevel = 0;
@@ -93,6 +110,7 @@ std::optional<CompileResult> Compiler::poll() {
     if (fs::exists(base.string() + ".synctex.gz", ec)) r.synctex = base.string() + ".synctex.gz";
     else if (fs::exists(base.string() + ".synctex", ec)) r.synctex = base.string() + ".synctex";
     r.success = *code == 0 && !r.pdf.empty();
+    r.fontsLostAt = lostFonts((fs::path(outDir_) / fs::path(tex_).stem()).string() + ".log", tex_);
     proc_.reset();
     return r;
 }

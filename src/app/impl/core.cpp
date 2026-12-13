@@ -407,6 +407,9 @@ void App::finishCompile(CompileResult r) {
     lastLog_ = std::move(r.log);
     lastMs_ = r.ms;
     compileDiags_ = tex::parseLog(lastLog_);
+    if (r.fontsLostAt > 0)
+        compileDiags_.insert(compileDiags_.begin(), {tex::Severity::Warning, "Bold and italic are lost: this document was written for pdfLaTeX",
+                                                     pdfMainTex_, r.fontsLostAt, {}, "Add \\usepackage[T1]{fontenc} on the line after \\documentclass."});
     rebuildDiags();
     const bool errors = std::ranges::any_of(diags_, [](const tex::Diagnostic& d) { return d.severity == tex::Severity::Error; });
     lastOk_ = r.success && !errors;
