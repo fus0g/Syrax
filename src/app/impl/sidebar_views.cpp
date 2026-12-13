@@ -226,6 +226,7 @@ void App::searchClick() {
             case 6: sWord_ = !sWord_; startSearch(); sField_ = 0; setFocus(Focus::Search); break;
             case 7: sRegex_ = !sRegex_; startSearch(); sField_ = 0; setFocus(Focus::Search); break;
             case 8: {
+                setFocus(Focus::Search);
                 if (sTotal_ == 0) break;
                 const auto now = Clock::now();
                 if (now - sReplaceArmAt_ < std::chrono::seconds(4)) { sReplaceArmAt_ = {}; searchReplace(-1, -1); }
@@ -235,7 +236,7 @@ void App::searchClick() {
                 }
                 break;
             }
-            case 9: sFilters_ = !sFilters_; break;
+            case 9: sFilters_ = !sFilters_; sField_ = sFilters_ ? 2 : 0; setFocus(Focus::Search); break;
             default: break;
         }
         dirty_ = true;

@@ -120,6 +120,8 @@ float App::maxScrollX(const TextDocument& d) {
         int cols = 0;
         for (int l = 0; l < d.buf.lineCount(); ++l) {
             const std::string& str = d.buf.line(l);
+            // This runs after every edit: without a tab a line is never wider than it has bytes, so most need no measuring.
+            if (static_cast<int>(str.size()) <= cols && str.find('\t') == std::string::npos) continue;
             cols = std::max(cols, displayCol(str, static_cast<int>(str.size()), d.tabWidth));
         }
         codeWidth_ = static_cast<float>(cols);
