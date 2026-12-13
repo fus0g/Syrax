@@ -812,6 +812,16 @@ void App::drawEditor(TextDocument& d) {
                     for (float x = x0; x < x1; x += step, ++k) fill(x, y + ((k & 1) ? std::round(1.5f * s) : 0.0f), std::min(step, x1 - x), th, Color::rgb(0x6ab0f3));
                 }
             }
+        if (const auto* marks = grammarMarks(d))   // grammar and style: green, and only while the line is still as it was checked
+            for (const auto& m : *marks) {
+                if (m.line < first || m.line > last || m.line >= d.buf.lineCount() || d.buf.line(m.line) != m.text) continue;
+                const float x0 = baseX + static_cast<float>(displayCol(m.text, m.col, d.tabWidth)) * cell;
+                const float x1 = std::max(x0 + cell, baseX + static_cast<float>(displayCol(m.text, m.end, d.tabWidth)) * cell);
+                const float y = e.y + static_cast<float>(m.line + 1) * line - sy - std::round(3.5f * s);
+                const float step = std::max(2.0f, std::round(2.0f * s)), th = std::max(1.0f, std::round(1.2f * s));
+                int k = 0;
+                for (float x = x0; x < x1; x += step, ++k) fill(x, y + ((k & 1) ? std::round(1.5f * s) : 0.0f), std::min(step, x1 - x), th, theme::ok);
+            }
         for (const auto* dg : mine) {
             const int ln = dg->line - 1;
             if (ln < first || ln > last) continue;

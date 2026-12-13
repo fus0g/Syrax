@@ -23,6 +23,7 @@ void App::configureTools() {
          {{"dnf", "poppler-utils"}, {"apt", "poppler-utils"}, {"pacman", "poppler"}, {"zypper", "poppler-tools"}, {"apk", "poppler-utils"}}},
         {"hunspell", "Hunspell", "spell checking (optional)", 0, 0, Need::Optional, "--version",
          {{"dnf", "hunspell hunspell-en-US"}, {"apt", "hunspell hunspell-en-us"}, {"pacman", "hunspell hunspell-en_us"}, {"zypper", "hunspell myspell-en_US"}, {"apk", "hunspell hunspell-en"}}},
+        {"ltex-ls-plus", "LanguageTool", "grammar checking (optional, 320 MB)", 0, 0, Need::Optional, "--version", {}},
         {"git", "Git", "the Source Control view and git marks in the editor (optional)", 2, 20, Need::Optional, "--version",
          {{"dnf", "git"}, {"apt", "git"}, {"pacman", "git"}, {"zypper", "git"}, {"apk", "git"}}},
     };
@@ -30,7 +31,12 @@ void App::configureTools() {
     tec.toolId = "tectonic";
     tec.repo = "tectonic-typesetting/tectonic";
     tec.pick = [](const std::string& n, const std::string& arch) { return n.starts_with("tectonic-") && n.ends_with(std::format("-{}-unknown-linux-musl.tar.gz", arch)); };
-    c.sources = {tec};
+    Source lt;
+    lt.toolId = "ltex-ls-plus";
+    lt.repo = "ltex-plus/ltex-ls-plus";
+    lt.pick = [](const std::string& n, const std::string& arch) { return n.starts_with("ltex-ls-plus-") && n.ends_with(std::format("-linux-{}.tar.gz", arch == "x86_64" ? "x64" : arch)); };
+    lt.inBinDir = true;
+    c.sources = {tec, lt};
     configure(std::move(c));
 }
 
@@ -68,6 +74,7 @@ void App::toolsDownload(const std::string& id) {
                 return;
             }
             toolchain::init();   // the tools folder may not have existed at start-up
+            if (id == "ltex-ls-plus") { grammarFailed_ = false; grammarLookAgain_ = {}; grammar_.stop(); grammarDocs_.clear(); }
             setMessage(std::format("{} {} installed", id, result.version), false, 4);
             toolsCheck(false);
         });

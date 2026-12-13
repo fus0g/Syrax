@@ -27,6 +27,8 @@ import darksister.splits;
 import darksister.syntax;
 import darksister.search;
 import darksister.spell;
+import darksister.json;
+import darksister.lsp;
 import darksister.synctex;
 import darksister.textbuffer;
 import darksister.textdocument;
@@ -66,7 +68,8 @@ enum MenuId : int {
     MNewFile = 1, MNewWindow, MFolderInNewWindow, MNewDoc, MTemplates, MOpenFolder, MOpenFile, MSave, MSaveAs, MSaveAll, MCloseTab, MCloseAll, MCloseProject, MQuit,
     MSidebar, MPdf, MProblems, MLog, MFind, MReplace, MGoto, MZoomIn, MZoomOut, MZoomReset, MSetMain, MShortcuts, MCompile, MSync,
     MUndo, MRedo, MFindMenu, MReplaceMenu, MGotoMenu, MComment, MProjects, MAutosave, MAutosaveEvery, MAbout, MBold, MItalic, MUnderline, MEmph, MMono, MMathInline, MMathDisplay, MItemize, MEnumerate, MTable, MFigure, MSymbols, MOutline, MUpdates, MUpdatesAuto,
-    MTools, MWordCount, MCheck, MZip, MClean, MSpell, MSpellLang, MFindFiles, MPdfFind, MCut, MCopy, MPaste, MSelectAll, MAddDict, MIgnore, MSuggest0 = 500,   // 500-519 are spelling suggestions
+    MTools, MWordCount, MCheck, MZip, MClean, MSpell, MSpellLang, MFindFiles, MPdfFind, MCut, MCopy, MPaste, MSelectAll, MAddDict, MIgnore, MGrammar, MSuggest0 = 500,   // 500-519 are spelling suggestions
+    MGrammarFix0 = 520,   // 520-539 are grammar fixes
     MTreeNewFile = 600, MTreeNewFolder, MTreeRename, MTreeDelete, MTreeMain, MTreeRefresh, MTreeOpen, MTreeNewWindow,
     MPdfCopy = 700, MPdfHighlight, MPdfUnderline, MPdfStrike, MPdfEditNote, MPdfRemove, MPdfNoteHere, MPdfSource, MPdfSelectPage, MPdfUndo, MPdfGotoPage,
     MPdfFitWidth, MPdfFitPage, MPdfOpenExternal, MPdfExportItem, MPdfClear, MPdfColor0 = 720,
@@ -415,6 +418,30 @@ private:
     std::vector<darksister::PdfText::Hit> pdfFindHits_;
     std::vector<int> pdfFindGroup_;
     int pdfFindCur_ = -1;
+
+    // ---- grammar (impl/grammar.cpp): LanguageTool through ltex-ls-plus, on this computer
+    struct GrammarMark { int line = 0, col = 0, end = 0; std::string text; darksister::lsp::Diagnostic found; };   // text: the line as checked
+    struct GrammarDoc { int version = 0; std::uint64_t sent = 0; bool waiting = false; std::string text; std::vector<GrammarMark> marks; };
+    darksister::lsp::Client grammar_;
+    std::unordered_map<std::string, GrammarDoc> grammarDocs_;
+    std::vector<std::string> grammarLearnt_;
+    std::vector<darksister::lsp::Action> grammarFixes_;
+    std::string grammarFixesFor_;
+    bool grammarOn_ = true, grammarFailed_ = false, grammarFixesReady_ = false;
+    Clock::time_point grammarLookAgain_{};
+    std::string grammarProgram() const;
+    std::string configDir() const;
+    void grammarTick(Clock::time_point now);
+    void grammarStop();
+    void grammarToggle();
+    bool grammarBusy() const;
+    void grammarLoadLearnt();
+    darksister::json::Value grammarSettings() const;
+    void grammarFound(const std::string& path, std::vector<darksister::lsp::Diagnostic> found);
+    const GrammarMark* grammarAt(const darksister::TextDocument& d) const;
+    const std::vector<GrammarMark>* grammarMarks(const darksister::TextDocument& d) const;
+    void grammarMenu(float x, float y);
+    void grammarApply(std::size_t i);
 
     // ---- working in the PDF (impl/pdftools.cpp)
     enum class PdfTool { Pointer, Highlight, Underline, Strike, Box, Note };

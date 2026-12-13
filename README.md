@@ -14,6 +14,8 @@ An offline LaTeX editor for Linux, built on [darksister](../darksister) (C++23 m
 - Find in files, find in the PDF, export the project as a ZIP, remove auxiliary files.
 - Title bar as in Daemon: the logo slides out the menu bar, a compile toolbar with tooltips, a status readout and a close button.
 - Recent projects and files (File > Open Project, Ctrl+Shift+P) and autosave (Tools menu: on/off and every 5 s to 5 min).
+- Grammar, punctuation and style checking with [LanguageTool](https://languagetool.org), run on your computer by [ltex-ls-plus](https://github.com/ltex-plus/ltex-ls-plus), which reads LaTeX. Download it once from Tools > Check Tools (about 320 MB, Java included); findings are underlined in green and fixed from the right-click menu. Spelling stays with Hunspell. Your text is never sent anywhere.
+- New windows (Ctrl+Alt+N), each its own process.
 - New Project (Ctrl+Shift+N): resumes, research papers (IEEE, ACM, LNCS, Elsevier), thesis, reports, slides, poster, letters and more, each with a preview of its first page. A template is a folder under `templates/` with a `template.txt`; `tools/render-templates.sh` compiles them and renders the previews.
 - File operations, client-side window decorations.
 

@@ -59,6 +59,7 @@ void App::loadSettings() {
         else if (k == "autosave") autosave_ = v != "0";
         else if (k == "autosaveSec") autosaveSec_ = std::clamp(std::atoi(v.c_str()), 3, 3600);
         else if (k == "spell") spellOn_ = v != "0";
+        else if (k == "grammar") grammarOn_ = v != "0";
         else if (k == "spellLang") spellLang_ = v;
         else if (k == "updates") checkUpdates_ = v != "0";
         else if (k == "updSkip") upSkipped_ = v;
@@ -103,9 +104,11 @@ void App::saveSettings() const {
         for (const auto& t : tabs_) if (!t->path.empty()) recents += "tab=" + t->path + "\n";
         recents += std::format("curTab={}\n", std::max(0, static_cast<int>(std::ranges::count_if(tabs_ | std::views::take(std::max(0, cur_)), [](const auto& t) { return !t->path.empty(); }))));
     }
-    writeFile(p, recents + std::format("projectsDir={}\n", projectsDir_) + std::format("toolReminders={}\nupdates={}\nupdSkip={}\nupdLatest={}\nupdToasted={}\nupdNotice={}\n", toolReminders_ ? 1 : 0, checkUpdates_ ? 1 : 0, upSkipped_, updLatest_, updToasted_, updNotice_ ? 1 : 0) + std::format("autosave={}\nautosaveSec={}\n", autosave_ ? 1 : 0, autosaveSec_) + std::format("auto={}\nsidebar={}\npdf={}\nsideW={:.0f}\npdfW={:.0f}\npanelH={:.0f}\nfolder={}\nspell={}\nspellLang={}\n", autoCompile_ ? 1 : 0, sidebar_ ? 1 : 0, pdfShown_ ? 1 : 0, sideW_,
+    writeFile(p, recents + std::format("projectsDir={}\n", projectsDir_) + std::format("toolReminders={}\nupdates={}\nupdSkip={}\nupdLatest={}\nupdToasted={}\nupdNotice={}\n", toolReminders_ ? 1 : 0, checkUpdates_ ? 1 : 0, upSkipped_, updLatest_, updToasted_, updNotice_ ? 1 : 0) + std::format("grammar={}\n", grammarOn_ ? 1 : 0) + std::format("autosave={}\nautosaveSec={}\n", autosave_ ? 1 : 0, autosaveSec_) + std::format("auto={}\nsidebar={}\npdf={}\nsideW={:.0f}\npdfW={:.0f}\npanelH={:.0f}\nfolder={}\nspell={}\nspellLang={}\n", autoCompile_ ? 1 : 0, sidebar_ ? 1 : 0, pdfShown_ ? 1 : 0, sideW_,
                              pdfW_, panelH_, folder, spellOn_ ? 1 : 0, spellLang_));
 }
+
+std::string App::configDir() const { return fs::path(settingsPath()).parent_path().string(); }
 
 void App::startSpell() {
     spell_.stop();
@@ -203,7 +206,7 @@ int App::run(const Options& opt) {
     setup(opt);
 
     auto last = Clock::now();
-    while (running_ && win_.pump(dirty_ ? 0 : (compiling_ || pages_.busy() || fileDialog_.active() || !jobs_.empty() || sPending_ || spellWait_ || upd_.job || upd_.stage == UpdateStage::Checking || (upd_.toastOpen && Clock::now() - upd_.toastAt < std::chrono::milliseconds(400)) ? 30 : 250))) {
+    while (running_ && win_.pump(dirty_ ? 0 : (compiling_ || pages_.busy() || grammarBusy() || fileDialog_.active() || !jobs_.empty() || sPending_ || spellWait_ || upd_.job || upd_.stage == UpdateStage::Checking || (upd_.toastOpen && Clock::now() - upd_.toastAt < std::chrono::milliseconds(400)) ? 30 : 250))) {
         const auto now = Clock::now();
         const float dt = std::chrono::duration<float>(now - last).count();
         last = now;
@@ -252,6 +255,7 @@ bool App::update(Clock::time_point now, float dt) {
         if (pages_.busy()) animating = true;
     }
     gitTick(now);
+    grammarTick(now);
     if (!jobs_.empty() || sPending_) animating = true;
     if (fileDialog_.active()) {
         std::string path;
@@ -567,6 +571,7 @@ void App::command(std::string_view c) {
         saveSettings();
     }
     else if (c == "spell") { spellOn_ = !spellOn_; startSpell(); setMessage(!spellOn_ ? "Spell checking off" : spell_.available() ? "Spell checking: " + spell_.language() : "Spell checking needs hunspell (and a dictionary) installed", spellOn_ && !spell_.available()); }
+    else if (c == "grammar") grammarToggle();
     else if (c == "spell-language") {
         const auto langs = SpellChecker::languages();
         if (langs.empty()) setMessage("No hunspell dictionaries installed", true);
@@ -575,6 +580,7 @@ void App::command(std::string_view c) {
             spellLang_ = langs[it == langs.end() ? 0 : static_cast<std::size_t>(it - langs.begin() + 1) % langs.size()];
             spellOn_ = true;
             startSpell();
+            grammarStop();   // it starts again with the new language
             setMessage("Spell checking language: " + spellLang_);
         }
     }
@@ -690,6 +696,7 @@ void App::screenshot(const Options& opt) {
         for (int i = 0; i < 4000; ++i) {
             update(Clock::now(), 0.016f);
             if (!jobs_.empty() || sPending_) { std::this_thread::sleep_for(std::chrono::milliseconds(15)); continue; }
+            if (grammarBusy()) { std::this_thread::sleep_for(std::chrono::milliseconds(15)); continue; }   // the server answers in its own time
             if (spellWait_) { std::this_thread::sleep_for(std::chrono::milliseconds(15)); draw(); pics_.endFrame(); continue; }   // spelling answers arrive from a worker
             if (compiling_ || pages_.busy()) { std::this_thread::sleep_for(std::chrono::milliseconds(15)); if (pages_.busy() || compiling_) { if (pages_.isOpen() && !compiling_) { draw(); pics_.endFrame(); } continue; } }
             break;

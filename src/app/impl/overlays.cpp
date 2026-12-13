@@ -60,7 +60,7 @@ void App::openMenu(int which, const Rect& anchor) {
                        item("Table...", MTable, "", hasText), item("Figure...", MFigure, "", hasText), item("Math Symbols", MSymbols), item("Document Outline", MOutline)};
     } else if (which == BMenuTools) {
         menu_.items = {item("Check Document", MCheck, "", hasText), item("Word Count...", MWordCount, "", hasText), sep(),
-                       item(spellOn_ ? "Spell Check: on" : "Spell Check: off", MSpell), item(autosave_ ? "Autosave: on" : "Autosave: off", MAutosave), item(std::format("Autosave Every: {}", autosaveSec_ >= 60 ? std::to_string(autosaveSec_ / 60) + " min" : std::to_string(autosaveSec_) + " s"), MAutosaveEvery), item("Spell Language: " + (spellLang_.empty() ? std::string("default") : spellLang_), MSpellLang), item("Find in Files...", MFindFiles, "Ctrl+Shift+F"), sep(),
+                       item(spellOn_ ? "Spell Check: on" : "Spell Check: off", MSpell), item(!grammarOn_ ? "Grammar Check: off" : grammarProgram().empty() ? "Grammar Check: needs LanguageTool" : "Grammar Check: on", MGrammar), item(autosave_ ? "Autosave: on" : "Autosave: off", MAutosave), item(std::format("Autosave Every: {}", autosaveSec_ >= 60 ? std::to_string(autosaveSec_ / 60) + " min" : std::to_string(autosaveSec_) + " s"), MAutosaveEvery), item("Spell Language: " + (spellLang_.empty() ? std::string("default") : spellLang_), MSpellLang), item("Find in Files...", MFindFiles, "Ctrl+Shift+F"), sep(),
                        item("Export Project as ZIP", MZip, "", tree_.isOpen()), item("Remove Auxiliary Files", MClean, "", tree_.isOpen()), sep(), item("Check Tools...", MTools)};
     } else if (which == -2) {   // a tab
         menu_.items = {item("Close", MCloseTab, "Ctrl+W"), item("Close All", MCloseAll, "Ctrl+Shift+W"), sep(), item("Compile This File Instead", MSetMain, "Ctrl+Alt+M", t && !t->path.empty())};
@@ -78,6 +78,7 @@ void App::openEditorMenu(float x, float y) {
     menu_ = {};
     menuKind_ = -3;
     spellWord_.clear();
+    grammarMenu(x, y);
     const std::string& line = d->buf.line(d->cursor.line);
     if (spellOn_ && spell_.available() && (d->lang == nullptr || d->lang->latex)) {
         for (const auto& m : spell_.check(line)) {
@@ -165,6 +166,7 @@ void App::menuCommand(int id) {
         dirty_ = true;
         return;
     }
+    if (id >= MGrammarFix0 && id < MGrammarFix0 + 20) { grammarApply(static_cast<std::size_t>(id - MGrammarFix0)); return; }
     if (id >= MSuggest0 && id < MSuggest0 + 20) {
         const std::size_t i = static_cast<std::size_t>(id - MSuggest0);
         if (TextDocument* d = doc(); d && i < menuSuggestions_.size() && !spellWord_.empty()) {
@@ -209,6 +211,10 @@ void App::menuCommand(int id) {
         case MAutosaveEvery: command("autosave-every"); break;
         case MAbout: setMessage(std::format("Syrax {}: a LaTeX editor on darksister, MIT licence", SYRAX_VERSION_FULL), false, 6); break;
         case MSpell: command("spell"); break;
+        case MGrammar:
+            if (grammarOn_ && grammarProgram().empty()) { toolsCheck(false); openDialog(DialogKind::Tools); }
+            else command("grammar");
+            break;
         case MSpellLang: command("spell-language"); break;
         case MFindFiles: command("find-in-files"); break;
         case MPdfFind: command("pdf-find"); break;
