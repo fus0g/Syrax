@@ -41,7 +41,7 @@ void App::openMenu(int which, const Rect& anchor) {
                        item("Close Tab", MCloseTab, "Ctrl+W", t != nullptr), item("Close Project", MCloseProject, "", tree_.isOpen()), sep(), item("Quit", MQuit, "Ctrl+Q")};
     } else if (which == BMenuView) {
         menu_.items = {item(compiling_ ? "Compiling..." : "Compile", MCompile, "Ctrl+Enter"), item("Jump to PDF", MSync, "Ctrl+Alt+J", hasText), sep(),
-                       item(sidebar_ ? "Hide Project" : "Show Project", MSidebar, "Ctrl+B"), item(pdfShown_ ? "Hide PDF Preview" : "Show PDF Preview", MPdf, "Ctrl+Alt+P"),
+                       item(sidebar_ ? "Hide Project" : "Show Project", MSidebar, "Ctrl+Shift+B"), item(pdfShown_ ? "Hide PDF Preview" : "Show PDF Preview", MPdf, "Ctrl+Alt+P"),
                        item(editorShown_ ? "Hide Editor (PDF Full Width)" : "Show Editor", MEditor, "Ctrl+Alt+E"),
                        item(panelShown_ ? "Hide Problems and Log" : "Show Problems and Log", MProblems, "Ctrl+J"), sep(),
                        item("Find...", MFind, "Ctrl+F", hasText), item("Replace...", MReplace, "Ctrl+H", hasText), item("Go to Line...", MGoto, "Ctrl+G", hasText), sep(),

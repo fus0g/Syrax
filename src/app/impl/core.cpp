@@ -734,7 +734,8 @@ void App::screenshot(const Options& opt) {
          }()) {
         if (cmd.starts_with("key:")) {
             KeyEvent k;
-            const std::string spec = cmd.substr(4);
+            std::string spec = cmd.substr(4);
+            if (spec.starts_with("ctrl+")) { k.ctrl = true; spec.erase(0, 5); }
             if (spec.size() == 1) { k.key = Key::Char; k.ch = static_cast<char32_t>(spec[0]); k.text = spec; }
             else if (spec == "enter") k.key = Key::Enter;
             else if (spec == "backslash") { k.key = Key::Char; k.ch = '\\'; k.text = "\\"; }

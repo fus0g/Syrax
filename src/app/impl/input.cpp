@@ -42,6 +42,8 @@ bool App::shortcut(const KeyEvent& k) {
             default: return false;
         }
     }
+    // with the editor hidden, the keys that write into the source do nothing: a slip must not change text nobody is looking at
+    if (!editorShown_ && ((k.ch == 'b' && !k.shift) || k.ch == 'i' || k.ch == 'u' || k.ch == 'e' || k.ch == 'm')) return true;
     switch (k.ch) {
         case 's': command(k.shift ? "save-all" : "save"); return true;
         case 'o': command(k.shift ? "open-file" : "open-folder"); return true;
