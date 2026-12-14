@@ -67,6 +67,7 @@ bool App::shortcut(const KeyEvent& k) {
 }
 
 void App::onKey(const KeyEvent& k) {
+    stopGlide();
     lastKeyAt_ = Clock::now();
     if (dialog_ == DialogKind::None && !menu_.open && updateKey(k)) return;
     caretOn_ = true;
@@ -315,6 +316,7 @@ void App::pressInEditor(bool shift) {
 }
 
 void App::onButton(Button b, bool pressed) {
+    if (pressed) stopGlide();   // a tap holds the page
     if (!pressed) {
         if (drag_ == Drag::Panel && logSel_.dragging) { logSel_.dragging = false; if (logSel_.moved) win_.setClipboard(ui::selectedRows(logSel_, [&](int i) { return logLines_[static_cast<std::size_t>(i)]; }, static_cast<int>(logLines_.size()))); }
         if (drag_ == Drag::GapSide || drag_ == Drag::GapPdf || drag_ == Drag::GapPanel) saveSettings();
@@ -520,6 +522,7 @@ void App::click(int id, bool) {
 void App::onScroll(float dxPx, float dyPx, int stepsX, int stepsY) {
     const float dy = stepsY != 0 ? static_cast<float>(stepsY) * 3 * lh() : dyPx * scale_;
     const float dx = stepsX != 0 ? static_cast<float>(stepsX) * 3 * cw() : dxPx * scale_;
+    stopGlide();
     if (dialog_ == DialogKind::Projects) { recentScroll_ = std::clamp(recentScroll_ + dy, 0.0f, std::max(0.0f, recentMax_)); return; }
     if (dialog_ == DialogKind::NewProject) { newProjectScroll(dy); return; }
     if (menu_.open) return;
@@ -529,7 +532,17 @@ void App::onScroll(float dxPx, float dyPx, int stepsX, int stepsY) {
     if (L_.sideList.contains(mx_, my_)) { float& sc = sideView_ == 0 ? treeScroll_ : refTab_ == 0 ? helpScroll_ : symScroll_; sc = std::max(0.0f, sc + dy); return; }
     if (L_.pdfBody.contains(mx_, my_) && pages_.isOpen()) {
         if (win_.ctrlDown()) view_.zoomBy(dy < 0 ? 1.1f : 1 / 1.1f, mx_, my_);
-        else { if (win_.shiftDown()) view_.scrollX += dy; else view_.scroll += dy; view_.scrollX += dx; view_.clamp(); }
+        else {
+            const float along = win_.shiftDown() ? dx + dy : dx, down = win_.shiftDown() ? 0 : dy;
+            view_.scrollX += along;
+            view_.scroll += down;
+            view_.clamp();
+            if (stepsX == 0 && stepsY == 0) {   // fingers, not wheel notches
+                const auto now = Clock::now();
+                std::erase_if(scrolled_, [&](const ScrollSample& q) { return now - q.at > std::chrono::milliseconds(100); });
+                scrolled_.push_back({now, along, down});
+            }
+        }
         return;
     }
     if (L_.panelBody.contains(mx_, my_)) {
@@ -544,6 +557,49 @@ void App::onScroll(float dxPx, float dyPx, int stepsX, int stepsY) {
     }
 }
 
+
+// ---- touchpad
+
+void App::onPinch(float factor, float dxPx, float dyPx) {
+    stopGlide();
+    scrolled_.clear();
+    if (dialog_ != DialogKind::None || menu_.open || !pages_.isOpen() || !L_.pdfBody.contains(mx_, my_)) return;
+    view_.zoomBy(factor, mx_, my_);
+    view_.scrollX -= dxPx * scale_;   // the fingers carry the page with them
+    view_.scroll -= dyPx * scale_;
+    view_.layout(pages_, L_.pdfBody, S());   // several of these can come between two frames
+    dirty_ = true;
+}
+
+// The fingers left the pad: keep going at the speed they had, if they were still moving.
+void App::onScrollStop() {
+    const auto now = Clock::now();
+    std::erase_if(scrolled_, [&](const ScrollSample& q) { return now - q.at > std::chrono::milliseconds(100); });
+    if (scrolled_.size() >= 2 && now - scrolled_.back().at < std::chrono::milliseconds(50) && pages_.isOpen() && L_.pdfBody.contains(mx_, my_)) {
+        const float span = std::chrono::duration<float>(scrolled_.back().at - scrolled_.front().at).count();
+        float x = 0, y = 0;
+        for (std::size_t i = 1; i < scrolled_.size(); ++i) { x += scrolled_[i].dx; y += scrolled_[i].dy; }
+        if (span > 0.004f && std::hypot(x, y) / span > 150 * scale_) { glideX_ = x / span; glideY_ = y / span; dirty_ = true; }
+    }
+    scrolled_.clear();
+}
+
+bool App::glideStep(float dt) {
+    if (!gliding()) return false;
+    if (!pdfShown_ || !pages_.isOpen() || dialog_ != DialogKind::None) { stopGlide(); return false; }
+    const float step = std::min(dt, 0.05f);
+    const float x = view_.scrollX + glideX_ * step, y = view_.scroll + glideY_ * step;
+    view_.scrollX = x;
+    view_.scroll = y;
+    view_.clamp();
+    if (view_.scrollX != x) glideX_ = 0;   // an edge
+    if (view_.scroll != y) glideY_ = 0;
+    const float slow = std::exp(-step * 4);
+    glideX_ *= slow;
+    glideY_ *= slow;
+    if (std::hypot(glideX_, glideY_) < 30 * scale_) stopGlide();
+    return true;
+}
 
 // ---- scrollbars of the lists
 bool App::pressBar() {

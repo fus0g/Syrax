@@ -185,6 +185,8 @@ int App::run(const Options& opt) {
     win_.onPointerMove = [this](float x, float y) { onMove(x * scale_, y * scale_); };
     win_.onPointerButton = [this](Button b, bool pressed, float x, float y) { mx_ = x * scale_; my_ = y * scale_; onButton(b, pressed); dirty_ = true; };
     win_.onScroll = [this](float dx, float dy, int sx, int sy) { onScroll(dx, dy, sx, sy); dirty_ = true; };
+    win_.onScrollStop = [this] { onScrollStop(); };
+    win_.onPinch = [this](float factor, float dx, float dy) { onPinch(factor, dx, dy); };
     win_.onFocus = [this](bool f) { focused_ = f; caretOn_ = true; dirty_ = true; };
     win_.onClose = [this] { requestQuit(); dirty_ = true; };
     win_.onExpose = [this] { ren_.invalidate(); dirty_ = true; };
@@ -305,6 +307,7 @@ bool App::update(Clock::time_point now, float dt) {
             animating = true;
         } else d->scrollY = d->targetY;
     }
+    if (glideStep(dt)) animating = true;
     if (animating) dirty_ = true;
     return animating;
 }
@@ -473,6 +476,7 @@ void App::finishCompile(CompileResult r) {
 }
 
 void App::loadPdf(const std::string& path) {
+    stopGlide();
     if (auto r = pages_.open(path); !r) { setMessage(r.error(), true, 7); return; }
     if (pdfPath_ != path) { view_.fit(); view_.scroll = 0; }
     pdfPath_ = path;
@@ -653,6 +657,23 @@ void App::command(std::string_view c) {
         onMove(static_cast<float>(x1), static_cast<float>(y1));
         onButton(Button::Left, false);
     }
+    else if (c.starts_with("pinch:")) {   // test hook: pinch:x:y:factor, as ten steps of the fingers
+        float x = 0, y = 0, factor = 1;
+        std::sscanf(std::string(c.substr(6)).c_str(), "%f:%f:%f", &x, &y, &factor);
+        draw(); pics_.endFrame();
+        onMove(x, y);
+        for (int i = 0; i < 10; ++i) onPinch(std::pow(factor, 0.1f), 0, 0);
+    }
+    else if (c.starts_with("swipe:")) {   // test hook: swipe:x:y:dy - fingers scroll dy pixels a step, then lift
+        float x = 0, y = 0, dy = 0;
+        std::sscanf(std::string(c.substr(6)).c_str(), "%f:%f:%f", &x, &y, &dy);
+        draw(); pics_.endFrame();
+        onMove(x, y);
+        for (int i = 0; i < 6; ++i) { onScroll(0, dy, 0, 0); std::this_thread::sleep_for(std::chrono::milliseconds(12)); }
+        std::println("swiped: scroll {:.0f}", view_.scroll);
+        onScrollStop();
+    }
+    else if (c == "view") std::println("view: zoom {:.3f} scroll {:.0f} scrollX {:.0f}", view_.zoom, view_.scroll, view_.scrollX);   // test hook
     else if (c == "pdf-dump") {   // test hook: the selection and the markings
         std::println("sel: [{}]", selA_ >= 0 ? pdfText_.rangeText(selA_, selB_) : std::string());
         for (const auto& m : ann_.all()) std::println("mark kind={} page={} orphan={} y={:.1f} quote=[{}] note=[{}]", static_cast<int>(m.kind), m.page, m.orphan, m.rects.front().y, m.quote, m.note);
@@ -697,6 +718,7 @@ void App::screenshot(const Options& opt) {
         for (int i = 0; i < 4000; ++i) {
             update(Clock::now(), 0.016f);
             if (!jobs_.empty() || sPending_) { std::this_thread::sleep_for(std::chrono::milliseconds(15)); continue; }
+            if (gliding()) { std::this_thread::sleep_for(std::chrono::milliseconds(15)); continue; }
             if (grammarBusy()) { std::this_thread::sleep_for(std::chrono::milliseconds(15)); continue; }   // the server answers in its own time
             if (spellWait_) { std::this_thread::sleep_for(std::chrono::milliseconds(15)); draw(); pics_.endFrame(); continue; }   // spelling answers arrive from a worker
             if (compiling_ || pages_.busy()) { std::this_thread::sleep_for(std::chrono::milliseconds(15)); if (pages_.busy() || compiling_) { if (pages_.isOpen() && !compiling_) { draw(); pics_.endFrame(); } continue; } }

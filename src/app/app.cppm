@@ -286,6 +286,15 @@ private:
     void onButton(darksister::Button b, bool pressed);
     void onMove(float x, float y);
     void onScroll(float dxPx, float dyPx, int stepsX, int stepsY);
+    // touchpad, over the PDF: pinch zooms, and a two-finger scroll that ends moving glides on
+    void onPinch(float factor, float dxPx, float dyPx);
+    void onScrollStop();
+    bool gliding() const { return glideX_ != 0 || glideY_ != 0; }
+    void stopGlide() { glideX_ = glideY_ = 0; }
+    bool glideStep(float dt);
+    struct ScrollSample { Clock::time_point at; float dx, dy; };
+    std::vector<ScrollSample> scrolled_;   // the last tenth of a second of finger scrolling over the PDF
+    float glideX_ = 0, glideY_ = 0;        // pixels per second
     bool shortcut(const darksister::KeyEvent& k);
     void editorKey(const darksister::KeyEvent& k);
     bool smartEnter(darksister::TextDocument& d);
