@@ -459,6 +459,17 @@ void App::click(int id, bool) {
         }
         return;
     }
+    if (id >= BWelcomeRecent0 && id < BWelcomeRecentDel0 + 100) {
+        const bool forget = id >= BWelcomeRecentDel0;
+        const auto i = static_cast<std::size_t>(id - (forget ? BWelcomeRecentDel0 : BWelcomeRecent0));
+        if (i >= welcomeShown_.size()) return;
+        const std::string path = welcomeShown_[i];
+        if (forget) { forgotten_.insert(path); std::erase(recentProjects_, path); saveSettings(); }
+        else if (win_.shiftDown()) openNewWindow(path);
+        else openProject(path);
+        dirty_ = true;
+        return;
+    }
     switch (id) {
         case BLogo: mbarToggle(); break;
         case BActFiles: case BActSearch: case BActGit: case BActRef: {
@@ -508,6 +519,7 @@ void App::click(int id, bool) {
         case BOpenFile: command("open-file"); break;
         case BNewDoc: command("new-untitled"); break;
         case BTemplates: command("templates"); break;
+        case BAllProjects: projTab_ = 0; recentScroll_ = 0; command("projects"); break;
         case BPromptClose: closePrompt(); break;
         case BFindNext: setFocus(Focus::Prompt); findStep(true); break;
         case BFindPrev: setFocus(Focus::Prompt); findStep(false); break;

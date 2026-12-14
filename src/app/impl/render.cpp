@@ -444,9 +444,9 @@ void App::drawSidebar() {
         const float bw = std::min(r.w - 2 * std::round(16 * s), std::round(200 * s)), bh = std::round(uiH() + 14 * s);
         const float bx0 = r.x + (r.w - bw) / 2;
         float y = L_.sideList.y + std::round(24 * s);
-        p.labelCenter(r.x + r.w / 2, y, uiH(), "No folder open", theme::dim);
+        p.labelCenter(r.x + r.w / 2, y, uiH(), "No project open", theme::dim);
         y += uiH() + std::round(16 * s);
-        ui::button(p, hits_, dstyle_, {bx0, y, bw, bh}, "Open Folder", BOpenFolder, true, mdi::FolderOpen);
+        ui::button(p, hits_, dstyle_, {bx0, y, bw, bh}, "Open Project", BOpenFolder, true, mdi::FolderOpen);
         y += bh + std::round(10 * s);
         ui::button(p, hits_, dstyle_, {bx0, y, bw, bh}, "New Project", BTemplates, false);
         return;
@@ -720,36 +720,60 @@ void App::drawWelcome() {
     const float s = S();
     auto p = painter();
     const float cx = e.x + e.w / 2;
-    float y = e.y + std::max(40 * s, e.h * 0.2f);
+    // with no project open, the ones used before are listed here
+    welcomeShown_.clear();
+    if (root_.empty()) {
+        std::error_code ec;
+        for (const auto& path : recentProjects_)
+            if (fs::is_directory(path, ec)) welcomeShown_.push_back(path);
+    }
+    const bool recents = !welcomeShown_.empty();
+    float y = e.y + (recents ? std::max(20 * s, e.h * 0.06f) : std::max(40 * s, e.h * 0.2f));
     const float big = std::round(64 * s);
     fill(cx - big / 2, y, big, big, theme::accent, big * 0.28f);
     const std::string S2 = "S";
-    const float tw = dl_.titleText(font_, 0, -1000, S2, theme::onAccent);
-    (void)tw;
     dl_.titleText(font_, std::round(cx - font_.titleWidth(S2) / 2), std::round(y + (big - font_.titleLineHeight()) / 2), S2, theme::onAccent);
     y += big + std::round(18 * s);
     dl_.titleText(font_, std::round(cx - font_.titleWidth("Syrax") / 2), y, "Syrax", theme::text);
     y += font_.titleLineHeight() + std::round(4 * s);
     p.labelCenter(cx, y, uiH(), "A LaTeX editor with the Tectonic engine built in", theme::dim);
     y += uiH() + std::round(26 * s);
-    const float bw = std::round(220 * s), bh = std::round(uiH() + 16 * s);
-    ui::button(p, hits_, dstyle_, {cx - bw / 2, y, bw, bh}, "Open Folder", BOpenFolder, true, mdi::FolderOpen);
-    y += bh + std::round(10 * s);
-    ui::button(p, hits_, dstyle_, {cx - bw / 2, y, bw, bh}, "New Project", BTemplates, false);
-    y += bh + std::round(10 * s);
-    ui::button(p, hits_, dstyle_, {cx - bw / 2, y, bw, bh}, "Open File", BOpenFile, false);
-    y += bh + std::round(10 * s);
-    ui::button(p, hits_, dstyle_, {cx - bw / 2, y, bw, bh}, "New Window", BNewWindow, false);
-    y += bh + std::round(26 * s);
+    // one column of buttons, or two when the list needs the height
+    const float gap = std::round(10 * s), bh = std::round(uiH() + 16 * s);
+    const float bw = std::min(std::round(recents ? 200 * s : 220 * s), std::floor((e.w - 3 * gap) / (recents ? 2 : 1)));
+    const std::array<std::pair<const char*, int>, 4> buttons = {{{"Open Project", BOpenFolder}, {"New Project", BTemplates}, {"Open File", BOpenFile}, {"New Window", BNewWindow}}};
+    for (std::size_t i = 0; i < buttons.size(); ++i) {
+        const float bx = !recents ? cx - bw / 2 : i % 2 == 0 ? cx - gap / 2 - bw : cx + gap / 2;
+        ui::button(p, hits_, dstyle_, {bx, y, bw, bh}, buttons[i].first, buttons[i].second, i == 0, i == 0 ? mdi::FolderOpen : 0);
+        if (!recents || i % 2 == 1) y += bh + gap;
+    }
+    y += std::round(16 * s);
+    const float hintH = std::round(uiH() + 6 * s);
+    if (recents) {
+        const float lw = std::min(std::round(420 * s), e.w - 24 * s), lx = std::round(cx - lw / 2);
+        const float headH = std::round(uiH() + 12 * s), rowH = std::round(54 * s);
+        p.label(lx + 12 * s, y, headH, "Recent Projects", theme::dim);
+        const std::string all = "Show all";
+        const Rect link{lx + lw - uiW(all) - 24 * s, y, uiW(all) + 24 * s, headH};
+        hits_.add(link, BAllProjects);
+        p.label(link.x + 12 * s, y, headH, all, hits_.hot(BAllProjects) ? theme::accent : theme::accent.mix(theme::text, 0.3f));
+        y += headH + std::round(4 * s);
+        // as many as fit, five at most; the dialog behind "Show all" has the rest
+        const auto room = static_cast<std::size_t>(std::max(0.0f, std::floor((e.bottom() - y - hintH - 16 * s) / rowH)));
+        welcomeShown_.resize(std::min({welcomeShown_.size(), room, std::size_t{5}}));
+        for (std::size_t i = 0; i < welcomeShown_.size(); ++i, y += rowH)
+            drawRecentRow({lx, y, lw, rowH - 4 * s}, welcomeShown_[i], true, BWelcomeRecent0 + static_cast<int>(i), BWelcomeRecentDel0 + static_cast<int>(i), true);
+        y += std::round(8 * s);
+    }
     static constexpr std::array<std::pair<std::string_view, std::string_view>, 5> keys = {{
-        {"Ctrl+Enter", "compile"}, {"Ctrl+S", "save"}, {"Ctrl+B", "show / hide the project"}, {"Ctrl+Alt+J", "jump to the PDF"}, {"F1", "all shortcuts"}}};
-    for (const auto& [k, what] : keys) {
+        {"Ctrl+Enter", "compile"}, {"Ctrl+S", "save"}, {"Ctrl+Shift+B", "show / hide the project"}, {"Ctrl+Alt+J", "jump to the PDF"}, {"F1", "all shortcuts"}}};
+    for (const auto& [k, what] : std::span(keys).subspan(recents ? keys.size() - 1 : 0)) {
         const float kw = uiW(k), ww = uiW(what);
         const float total = kw + std::round(14 * s) + ww;
         float x = cx - total / 2;
-        x = p.label(x, y, uiH() + 6 * s, k, theme::accent.mix(theme::text, 0.3f)) + std::round(14 * s);
-        p.label(x, y, uiH() + 6 * s, what, theme::dim);
-        y += std::round(uiH() + 6 * s);
+        x = p.label(x, y, hintH, k, theme::accent.mix(theme::text, 0.3f)) + std::round(14 * s);
+        p.label(x, y, hintH, what, theme::dim);
+        y += hintH;
     }
 }
 

@@ -893,32 +893,36 @@ void App::drawProjects(const Rect& r) {
     }
     recentMax_ = static_cast<float>(list.size()) * rowH2 - listH;
     recentScroll_ = std::clamp(recentScroll_, 0.0f, std::max(0.0f, recentMax_));
-    std::string home;
-    if (const char* h = std::getenv("HOME")) home = h;
-    const int ip = static_cast<int>(std::round(uiH() * 1.4f));
     for (std::size_t i = 0; i < list.size() && i < 199; ++i) {
         const float y = top + static_cast<float>(i) * rowH2 - recentScroll_;
         if (y + rowH2 < top || y > top + listH) continue;
-        const Rect row{rx - 12 * s, y, rw + 24 * s, rowH2 - 4 * s};
         const bool inside = y >= top - 1 && y + rowH2 <= top + listH + 1;   // rows cut by the list edge get no hit area
-        const int id = BDlgRecent0 + static_cast<int>(i), del = BDlgRecentDel0 + static_cast<int>(i);
-        if (inside) hits_.add(row, id);
-        const bool hot = hits_.hot(id) || hits_.hot(del);
-        if (hot) fill(row, theme::sideHover, 8 * s);
-        const fs::path path(list[i]);
-        if (projTab_ == 0) icon(rx, y + (rowH2 - 4 * s - static_cast<float>(ip)) / 2, ip, mdi::Folder, Color::rgb(0xc9a56a));
-        else drawFileIcon(rx, y + (rowH2 - 4 * s - static_cast<float>(ip)) / 2, path.filename().string(), 1);
-        const float tx = rx + static_cast<float>(ip) + 14 * s;
-        std::string where = path.parent_path().string();
-        if (!home.empty() && where.starts_with(home)) where = "~" + where.substr(home.size());
-        p.label(tx, y + 6 * s, uiH() + 8 * s, path.filename().string(), theme::text, rx + rw - 40 * s);
-        p.label(tx, y + 6 * s + uiH() + 6 * s, uiH() + 6 * s, where, theme::dim, rx + rw - 40 * s);
-        if (hot && inside) {   // forget this entry
-            const float bs = std::round(24 * s);
-            const Rect x{rx + rw - bs, y + (rowH2 - 4 * s - bs) / 2, bs, bs};
-            hits_.add(x, del);
-            ui::iconAction(p, x, mdi::Close, hits_.hot(del), theme::dim);
-        }
+        drawRecentRow({rx - 12 * s, y, rw + 24 * s, rowH2 - 4 * s}, list[i], projTab_ == 0, BDlgRecent0 + static_cast<int>(i), BDlgRecentDel0 + static_cast<int>(i), inside);
+    }
+}
+
+void App::drawRecentRow(const Rect& row, const std::string& entry, bool isProject, int id, int del, bool clickable) {
+    const float s = S(), x0 = row.x + 12 * s, x1 = row.right() - 12 * s;
+    auto p = painter();
+    std::string home;
+    if (const char* h = std::getenv("HOME")) home = h;
+    const int ip = static_cast<int>(std::round(uiH() * 1.4f));
+    if (clickable) hits_.add(row, id);
+    const bool hot = hits_.hot(id) || hits_.hot(del);
+    if (hot) fill(row, theme::sideHover, 8 * s);
+    const fs::path path(entry);
+    if (isProject) icon(x0, row.y + (row.h - static_cast<float>(ip)) / 2, ip, mdi::Folder, Color::rgb(0xc9a56a));
+    else drawFileIcon(x0, row.y + (row.h - static_cast<float>(ip)) / 2, path.filename().string(), 1);
+    const float tx = x0 + static_cast<float>(ip) + 14 * s;
+    std::string where = path.parent_path().string();
+    if (!home.empty() && where.starts_with(home)) where = "~" + where.substr(home.size());
+    p.label(tx, row.y + 6 * s, uiH() + 8 * s, path.filename().string(), theme::text, x1 - 40 * s);
+    p.label(tx, row.y + 6 * s + uiH() + 6 * s, uiH() + 6 * s, where, theme::dim, x1 - 40 * s);
+    if (hot && clickable) {   // forget this entry
+        const float bs = std::round(24 * s);
+        const Rect x{x1 - bs, row.y + (row.h - bs) / 2, bs, bs};
+        hits_.add(x, del);
+        ui::iconAction(p, x, mdi::Close, hits_.hot(del), theme::dim);
     }
 }
 

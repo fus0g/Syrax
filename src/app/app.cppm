@@ -84,7 +84,7 @@ enum Btn : int {
     BPdfZoomIn, BPdfZoomOut, BPdfFit, BPdfSync, BPdfHide, BPdfShow, BPdfWide, BEditorHide,
     BTabProblems, BTabLog, BPanelHide, BPanelShow, BSideNewFile, BSideNewFolder, BSideRefresh, BSideHide,
     BPromptClose, BFindNext, BFindPrev, BFindCase, BReplaceOne, BReplaceAll,
-    BOpenFolder, BOpenFile, BNewDoc, BTemplates, BReveal, BNewWindow,
+    BOpenFolder, BOpenFile, BNewDoc, BTemplates, BReveal, BNewWindow, BAllProjects,
     BRefTabHelp, BRefTabSymbols, BHelpField, BOutlineHead, BMenuInsert, BMenuTools, BMenuEdit, BMenuHelp,
     BAct0 = 59100, BActFiles = BAct0, BActSearch, BActGit, BActRef, BActBuild, BActProblems, BActPdf, BActEditor,
     BPdfTool0 = 59400, BPdfColor0 = 59410, BPdfList = 59420, BPdfExport, BPdfPage,
@@ -92,7 +92,7 @@ enum Btn : int {
     BToolCompile, BToolStop, BToolSync, BToolAuto, BToolMain,
     BDlgOk, BDlgCancel, BDlgDiscard, BDlgField, BDlgF0 = 900, BDlgChk0 = 950,   // wizard fields and check boxes: + i
     BTplCard0 = 61000, BTplCat0 = 61200, BTplName = 61300, BTplDir, BTplBrowse, BTplAsFile,   // New Project
-    BOutlineRow0 = 20000, BSymGroup0 = 29000, BSymbol0 = 30000, BImgRow0 = 40000, BDlgRecent0 = 70000, BDlgRecentDel0 = 70200, BDlgProjTab0 = 70400, BPdfFind = 59001,
+    BOutlineRow0 = 20000, BSymGroup0 = 29000, BSymbol0 = 30000, BImgRow0 = 40000, BDlgRecent0 = 70000, BDlgRecentDel0 = 70200, BDlgProjTab0 = 70400, BWelcomeRecent0 = 70600, BWelcomeRecentDel0 = 70700, BPdfFind = 59001,
     BHelpRow0 = 300000,
     BProblemRow0 = 100000,                                          // problem rows: BProblemRow0 + i
 };
@@ -272,6 +272,8 @@ private:
     void drawStatus();
     void drawPrompt();
     void drawWelcome();
+    // one entry of a recent list, in the project dialog and on the welcome screen; `clickable` is false for a row cut by the list's edge
+    void drawRecentRow(const Rect& row, const std::string& path, bool isProject, int id, int del, bool clickable);
     void drawFileIcon(float x, float y, const std::string& name, float alpha);
     char32_t fileGlyph(const std::string& name, bool dir) const;
     Color diagColor(tex::Severity s) const;
@@ -411,6 +413,7 @@ private:
     int projTab_ = 0;
     float recentScroll_ = 0, recentMax_ = 0;
     std::vector<std::string> recentShown_;
+    std::vector<std::string> welcomeShown_;   // the welcome screen's rows, as last drawn
     bool autosave_ = true;
     int autosaveSec_ = 10;
     Clock::time_point lastAutosave_ = Clock::now();
