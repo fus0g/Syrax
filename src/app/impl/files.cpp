@@ -53,6 +53,7 @@ bool App::openPath(const std::string& pathIn, int line) {
     } else if (isImageExt(ext) ? !openImage(path) : !openText(path)) {
         return false;
     }
+    showEditor();
     if (line >= 0)
         if (TextDocument* d = doc()) { d->gotoLine(line); ensureCursorVisible(*d); caret_.doc = nullptr; }
     closeCompletion();
@@ -117,6 +118,7 @@ void App::newUntitled() {
     t->doc->hl.setLang(t->doc->lang);
     t->doc->name = t->name = std::format("untitled-{}.tex", ++untitled_);
     t->doc->buf.setText(tex::newDocument("Untitled"));
+    showEditor();
     tabs_.push_back(std::move(t));
     cur_ = static_cast<int>(tabs_.size()) - 1;
     if (TextDocument* d = doc()) d->gotoLine(15);

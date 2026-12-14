@@ -68,7 +68,7 @@ enum MenuId : int {
     MNewFile = 1, MNewWindow, MFolderInNewWindow, MNewDoc, MTemplates, MOpenFolder, MOpenFile, MSave, MSaveAs, MSaveAll, MCloseTab, MCloseAll, MCloseProject, MQuit,
     MSidebar, MPdf, MProblems, MLog, MFind, MReplace, MGoto, MZoomIn, MZoomOut, MZoomReset, MSetMain, MShortcuts, MCompile, MSync,
     MUndo, MRedo, MFindMenu, MReplaceMenu, MGotoMenu, MComment, MProjects, MAutosave, MAutosaveEvery, MAbout, MBold, MItalic, MUnderline, MEmph, MMono, MMathInline, MMathDisplay, MItemize, MEnumerate, MTable, MFigure, MSymbols, MOutline, MUpdates, MUpdatesAuto,
-    MTools, MWordCount, MCheck, MZip, MClean, MSpell, MSpellLang, MFindFiles, MPdfFind, MCut, MCopy, MPaste, MSelectAll, MAddDict, MIgnore, MGrammar, MSuggest0 = 500,   // 500-519 are spelling suggestions
+    MTools, MWordCount, MCheck, MZip, MClean, MSpell, MSpellLang, MFindFiles, MPdfFind, MEditor, MCut, MCopy, MPaste, MSelectAll, MAddDict, MIgnore, MGrammar, MSuggest0 = 500,   // 500-519 are spelling suggestions
     MGrammarFix0 = 520,   // 520-539 are grammar fixes
     MTreeNewFile = 600, MTreeNewFolder, MTreeRename, MTreeDelete, MTreeMain, MTreeRefresh, MTreeOpen, MTreeNewWindow,
     MPdfCopy = 700, MPdfHighlight, MPdfUnderline, MPdfStrike, MPdfEditNote, MPdfRemove, MPdfNoteHere, MPdfSource, MPdfSelectPage, MPdfUndo, MPdfGotoPage,
@@ -81,12 +81,12 @@ inline darksister::ui::MenuItem sep() { darksister::ui::MenuItem m; m.separator 
 
 enum Btn : int {
     BNone = -1, BLogo = 1, BMenuFile, BMenuView, BCompile, BAuto, BWinMin, BWinMax, BWinClose,
-    BPdfZoomIn, BPdfZoomOut, BPdfFit, BPdfSync, BPdfHide, BPdfShow,
+    BPdfZoomIn, BPdfZoomOut, BPdfFit, BPdfSync, BPdfHide, BPdfShow, BPdfWide, BEditorHide,
     BTabProblems, BTabLog, BPanelHide, BPanelShow, BSideNewFile, BSideNewFolder, BSideRefresh, BSideHide,
     BPromptClose, BFindNext, BFindPrev, BFindCase, BReplaceOne, BReplaceAll,
     BOpenFolder, BOpenFile, BNewDoc, BTemplates, BReveal, BNewWindow,
     BRefTabHelp, BRefTabSymbols, BHelpField, BOutlineHead, BMenuInsert, BMenuTools, BMenuEdit, BMenuHelp,
-    BAct0 = 59100, BActFiles = BAct0, BActSearch, BActGit, BActRef, BActBuild, BActProblems, BActPdf,
+    BAct0 = 59100, BActFiles = BAct0, BActSearch, BActGit, BActRef, BActBuild, BActProblems, BActPdf, BActEditor,
     BPdfTool0 = 59400, BPdfColor0 = 59410, BPdfList = 59420, BPdfExport, BPdfPage,
     BToolsDl0 = 59200, BToolsPkg0 = 59260, BToolsRecheck = 59230, BToolsCopy, BToolsMute,
     BToolCompile, BToolStop, BToolSync, BToolAuto, BToolMain,
@@ -355,13 +355,16 @@ private:
 
     // geometry and chrome
     struct Layout {
-        Rect title, status, side, sideHead, sideTabs, sideList, island, tabs, editor, minimap, pdf, pdfHead, pdfBody, panel, panelHead, panelBody, prompt, pdfTools, activity, outline, outlineHead, outlineList, outlineSplit;
+        Rect title, status, side, sideHead, sideTabs, sideList, island, tabs, tabsEnd, editor, minimap, pdf, pdfHead, pdfBody, panel, panelHead, panelBody, prompt, pdfTools, activity, outline, outlineHead, outlineList, outlineSplit;
         Rect gapSide, gapPdf, gapPanel;       // the strips that resize the islands when dragged
         float gutterW = 0, textX = 0, textW = 0, rowH = 26, radius = 12, margin = 5;
         bool csd = false;
     } L_;
     darksister::ui::Hits hits_;
     bool sidebar_ = true, pdfShown_ = true, panelShown_ = false;
+    bool editorShown_ = true;   // false: the PDF has the editor's room too. Never saved: a window starts with its source
+    void showEditor();
+    void toggleEditor();
     float sideW_ = 250, pdfW_ = 0, panelH_ = 200;         // logical pixels; pdfW_ 0 = half of the free width
     int panelTab_ = 0;                                    // 0 problems, 1 log
     float treeScroll_ = 0;

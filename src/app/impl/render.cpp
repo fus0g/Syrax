@@ -105,14 +105,17 @@ void App::draw() {
     const float W = static_cast<float>(physical(wLog_, scale_)), H = static_cast<float>(physical(hLog_, scale_));
     const float m = L_.margin;
 
-    drawEditorIsland();
+    if (L_.island.w > 0) drawEditorIsland();
     // what the editor drew past its island (partial lines, long lines) is cleared: the strips around the island go back to the frame
-    carve({0, 0, W, L_.island.y});
-    carve({0, L_.island.y, L_.island.x, H - L_.island.y});
-    carve({L_.island.right(), L_.island.y, W - L_.island.right(), H - L_.island.y});
-    carve({L_.island.x, L_.island.bottom(), L_.island.w, H - L_.island.bottom()});
+    if (L_.island.w > 0) {
+        carve({0, 0, W, L_.island.y});
+        carve({0, L_.island.y, L_.island.x, H - L_.island.y});
+        carve({L_.island.right(), L_.island.y, W - L_.island.right(), H - L_.island.y});
+        carve({L_.island.x, L_.island.bottom(), L_.island.w, H - L_.island.bottom()});
+    }
     if (L_.side.w > 0) drawSidebar();
     if (L_.pdf.w > 0) drawPdfIsland();
+    if (!editorShown_ && promptKind_ != PromptKind::None) drawPrompt();
     if (L_.panel.h > 0) drawPanel();
     drawActivityBar();
     for (const Rect& r : {L_.island, L_.side, L_.pdf, L_.panel})
@@ -371,7 +374,7 @@ void App::drawActivityBar() {
     const bool sideOn = sidebar_;
     const std::array<std::vector<Item>, 2> groups = {{
         {{BActFiles, 0xF13D2, sideOn && sideView_ == 0}, {BActSearch, 0xF0349, sideOn && sideView_ == 1}, {BActGit, 0xF062C, sideOn && sideView_ == 2}, {BActRef, 0xF02D7, sideOn && sideView_ == 3}},
-        {{BActBuild, 0xF1728, panelShown_ && panelTab_ == 1}, {BActProblems, 0xF002A, panelShown_ && panelTab_ == 0}, {BActPdf, 0xF0226, pdfShown_}},
+        {{BActBuild, 0xF1728, panelShown_ && panelTab_ == 1}, {BActProblems, 0xF002A, panelShown_ && panelTab_ == 0}, {BActPdf, 0xF0226, pdfShown_}, {BActEditor, 0xF0174, editorShown_}},
     }};
     float y = a.y + std::round(6 * s);
     const float w = cell + 2 * pad, x = a.x + (a.w - w) / 2;
@@ -684,7 +687,7 @@ void App::drawEditorIsland() {
 
 void App::drawTabStrip() {
     const float s = S();
-    fill(L_.tabs, theme::stripBg);
+    fill({L_.tabs.x, L_.tabs.y, L_.tabs.w + L_.tabsEnd.w, L_.tabs.h}, theme::stripBg);
     std::vector<ui::Tab> tabs;
     tabs.reserve(bar_.placed.size());
     Tab* c = cur();
@@ -702,7 +705,14 @@ void App::drawTabStrip() {
     auto p = painter();
     ui::drawTabs(p, L_.tabs, tabs, true, style, [this](float x, float y, const std::string& name, float alpha) { drawFileIcon(x, y, name, alpha); },
                  [this](float x, float y, int size, Color col) { icon(x, y, size, mdi::Close, col); });
-    (void)s;
+    // at the end of the strip, as on the PDF: close the editor and give the PDF its room
+    fill(L_.tabsEnd, theme::stripBg);
+    if (pdfShown_) {
+        const float bs = std::round(L_.tabsEnd.h - 16 * s);
+        const Rect b{L_.tabsEnd.x + (L_.tabsEnd.w - bs) / 2, L_.tabsEnd.y + (L_.tabsEnd.h - bs) / 2, bs, bs};
+        hits_.add(b, BEditorHide);
+        ui::iconAction(p, b, mdi::Close, hits_.hot(BEditorHide), theme::dim);
+    }
 }
 
 void App::drawWelcome() {
@@ -885,7 +895,7 @@ void App::drawPdfIsland() {
     x += static_cast<float>(isz) + std::round(8 * s);
     const float bs = std::round(L_.pdfHead.h - 10 * s);
     float bx = L_.pdfHead.right() - std::round(8 * s) - bs;
-    for (const auto& [id, glyph] : {std::pair<int, char32_t>{BPdfHide, mdi::Close}, {BPdfFind, mdi2::Magnify}, {BPdfFit, mdi2::Fit}, {BPdfZoomIn, mdi2::ZoomIn}, {BPdfZoomOut, mdi2::ZoomOut}, {BPdfSync, mdi2::Sync}}) {
+    for (const auto& [id, glyph] : {std::pair<int, char32_t>{BPdfHide, mdi::Close}, {BPdfWide, editorShown_ ? char32_t{0xF084E} : char32_t{0xF084C}}, {BPdfFind, mdi2::Magnify}, {BPdfFit, mdi2::Fit}, {BPdfZoomIn, mdi2::ZoomIn}, {BPdfZoomOut, mdi2::ZoomOut}, {BPdfSync, mdi2::Sync}}) {
         const Rect b{bx, L_.pdfHead.y + (L_.pdfHead.h - bs) / 2, bs, bs};
         hits_.add(b, id);
         ui::iconAction(p, b, glyph, hits_.hot(id), theme::dim);

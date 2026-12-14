@@ -42,6 +42,7 @@ void App::openMenu(int which, const Rect& anchor) {
     } else if (which == BMenuView) {
         menu_.items = {item(compiling_ ? "Compiling..." : "Compile", MCompile, "Ctrl+Enter"), item("Jump to PDF", MSync, "Ctrl+Alt+J", hasText), sep(),
                        item(sidebar_ ? "Hide Project" : "Show Project", MSidebar, "Ctrl+B"), item(pdfShown_ ? "Hide PDF Preview" : "Show PDF Preview", MPdf, "Ctrl+Alt+P"),
+                       item(editorShown_ ? "Hide Editor (PDF Full Width)" : "Show Editor", MEditor, "Ctrl+Alt+E"),
                        item(panelShown_ ? "Hide Problems and Log" : "Show Problems and Log", MProblems, "Ctrl+J"), sep(),
                        item("Find...", MFind, "Ctrl+F", hasText), item("Replace...", MReplace, "Ctrl+H", hasText), item("Go to Line...", MGoto, "Ctrl+G", hasText), sep(),
                        item("Zoom In", MZoomIn, "Ctrl+="), item("Zoom Out", MZoomOut, "Ctrl+-"), item("Reset Zoom", MZoomReset, "Ctrl+0"), sep(),
@@ -200,12 +201,12 @@ void App::menuCommand(int id) {
         case MCheck: command("check"); break;
         case MZip: command("export-zip"); break;
         case MClean: command("clean-aux"); break;
-        case MUndo: if (TextDocument* d = doc()) d->undo(); break;
-        case MRedo: if (TextDocument* d = doc()) d->redo(); break;
+        case MUndo: showEditor(); if (TextDocument* d = doc()) d->undo(); break;
+        case MRedo: showEditor(); if (TextDocument* d = doc()) d->redo(); break;
         case MFindMenu: command("find"); break;
         case MReplaceMenu: command("replace"); break;
         case MGotoMenu: command("goto"); break;
-        case MComment: if (TextDocument* d = doc()) d->toggleComment(); break;
+        case MComment: showEditor(); if (TextDocument* d = doc()) d->toggleComment(); break;
         case MProjects: command("projects"); break;
         case MAutosave: command("autosave"); break;
         case MAutosaveEvery: command("autosave-every"); break;
@@ -218,9 +219,9 @@ void App::menuCommand(int id) {
         case MSpellLang: command("spell-language"); break;
         case MFindFiles: command("find-in-files"); break;
         case MPdfFind: command("pdf-find"); break;
-        case MCut: case MCopy: if (TextDocument* d = doc()) { if (d->hasSelection()) { win_.setClipboard(d->selectedText()); if (id == MCut) { d->buf.breakGroup(); d->deleteSelection(); } } } break;
-        case MPaste: if (TextDocument* d = doc()) { const std::string t = win_.clipboard(); if (!t.empty()) d->insertText(t); } break;
-        case MSelectAll: if (TextDocument* d = doc()) d->selectAll(); break;
+        case MCut: case MCopy: showEditor(); if (TextDocument* d = doc()) { if (d->hasSelection()) { win_.setClipboard(d->selectedText()); if (id == MCut) { d->buf.breakGroup(); d->deleteSelection(); } } } break;
+        case MPaste: showEditor(); if (TextDocument* d = doc()) { const std::string t = win_.clipboard(); if (!t.empty()) d->insertText(t); } break;
+        case MSelectAll: showEditor(); if (TextDocument* d = doc()) d->selectAll(); break;
         case MAddDict: spell_.add(spellWord_); break;
         case MIgnore: spell_.ignore(spellWord_); break;
         case MNewFile: command("new-file"); break;
@@ -237,6 +238,7 @@ void App::menuCommand(int id) {
         case MQuit: command("quit"); break;
         case MSidebar: command("toggle-sidebar"); break;
         case MPdf: command("toggle-pdf"); break;
+        case MEditor: command("toggle-editor"); break;
         case MProblems: command("toggle-panel"); break;
         case MLog: command("log"); break;
         case MFind: command("find"); break;
@@ -275,6 +277,7 @@ void App::drawMenu() {
 // ------------------------------------------------------------------------------------------------ prompts
 
 void App::openPrompt(PromptKind k, const std::string& initial) {
+    if (k != PromptKind::PdfFind) showEditor();   // the other bars are part of the editor
     promptKind_ = k;
     setFocus(Focus::Prompt);
     promptError_.clear();
@@ -686,7 +689,7 @@ void App::drawDialog() {
             {"Ctrl+Enter / F5", "Compile"}, {"Ctrl+Alt+J", "Jump from the source to the PDF"}, {"Ctrl+click in the PDF", "Jump from the PDF to the source"}, {"Double / triple click in the PDF", "Select a word / a paragraph"},
             {"Ctrl+S", "Save"}, {"Ctrl+Shift+S", "Save all"}, {"Ctrl+O", "Open folder"}, {"Ctrl+Alt+O", "Open file"},
             {"Ctrl+N", "New file"}, {"Ctrl+Shift+N", "New project from a template"}, {"Ctrl+W", "Close tab"}, {"Ctrl+Tab", "Next tab"},
-            {"Ctrl+Alt+P", "Show or hide the PDF"}, {"Ctrl+J", "Problems and log"},
+            {"Ctrl+Alt+P / E", "Hide PDF / editor"}, {"Ctrl+J", "Problems and log"},
             {"Ctrl+F / Ctrl+H", "Find / replace"}, {"Ctrl+G", "Go to line"}, {"Ctrl+Space", "Completion"},
             {"Ctrl+/", "Comment lines"}, {"Ctrl+D", "Duplicate lines"}, {"Alt+Up / Down", "Move lines"},
             {"Ctrl+] / Ctrl+[", "Indent / outdent"}, {"Ctrl+Z / Ctrl+Y", "Undo / redo"}, {"Ctrl+= / Ctrl+-", "Zoom the editor"},

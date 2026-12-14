@@ -36,6 +36,7 @@ bool App::shortcut(const KeyEvent& k) {
             case 'j': command("sync"); return true;
             case 'n': command("new-window"); return true;
             case 'p': command("toggle-pdf"); return true;
+            case 'e': command("toggle-editor"); return true;
             case 'o': command("open-file"); return true;
             case 'm': command("set-main"); return true;
             default: return false;
@@ -57,7 +58,7 @@ bool App::shortcut(const KeyEvent& k) {
         case 'h': command(k.shift ? "replace-in-files" : "replace"); return true;
         case 'w': command(k.shift ? "close-all" : "close-tab"); return true;
         case 'q': command("quit"); return true;
-        case ' ': updateCompletion(true); return true;
+        case ' ': if (editorShown_) updateCompletion(true); return true;
         case '=': case '+': command("font-bigger"); return true;
         case '-': command("font-smaller"); return true;
         case '0': command("font-reset"); return true;
@@ -92,7 +93,7 @@ void App::onKey(const KeyEvent& k) {
     }
     if (shortcut(k)) return;
     // Only the editor types into the source. The prompt bar still passes Ctrl keys on (Ctrl+Z after a Replace).
-    if (f != Focus::Editor && !(f == Focus::Prompt && k.ctrl)) return;
+    if (!editorShown_ || (f != Focus::Editor && !(f == Focus::Prompt && k.ctrl))) return;
     if (compOpen_ && completionKey(k)) return;
     if (k.key == Key::Escape && promptKind_ != PromptKind::None) { closePrompt(); return; }
     editorKey(k);
@@ -108,7 +109,8 @@ Focus App::keyFocus() const {
         case Focus::Search: there = sidebar_ && sideView_ == 1; break;
         case Focus::GitMsg: there = sidebar_ && sideView_ == 2 && gitRoot_.has_value() && gitSub_ == 0; break;
     }
-    return there ? focus_ : Focus::Editor;
+    const Focus f = there ? focus_ : Focus::Editor;
+    return f == Focus::Editor && !editorShown_ ? Focus::Pdf : f;   // nothing types into source that is not on screen
 }
 
 void App::setFocus(Focus f) {
@@ -437,7 +439,7 @@ void App::click(int id, bool) {
     if (id >= BSymGroup0 && id < BSymbol0) { symGroup_ = id - BSymGroup0; symScroll_ = 0; return; }
     if (id >= BOutlineRow0 && id < BSymGroup0) {
         const std::size_t i = static_cast<std::size_t>(id - BOutlineRow0);
-        if (i < outline_.size()) if (TextDocument* d = doc()) { d->gotoLine(outline_[i].line); d->targetY = std::max(0.0f, static_cast<float>(outline_[i].line) * lh() - L_.editor.h / 3); ensureCursorVisible(*d); caret_.doc = nullptr; }
+        if (i < outline_.size()) if (TextDocument* d = doc()) { showEditor(); d->gotoLine(outline_[i].line); d->targetY = std::max(0.0f, static_cast<float>(outline_[i].line) * lh() - L_.editor.h / 3); ensureCursorVisible(*d); caret_.doc = nullptr; }
         return;
     }
     if (id >= BProblemRow0) {
@@ -468,6 +470,7 @@ void App::click(int id, bool) {
             break;
         }
         case BActPdf: pdfShown_ = !pdfShown_; break;
+        case BActEditor: case BPdfWide: case BEditorHide: toggleEditor(); break;
         case BRefTabHelp: refTab_ = 0; setFocus(Focus::Help); break;
         case BRefTabSymbols: refTab_ = 1; break;
         case BHelpField: setFocus(Focus::Help); fieldPress(helpQuery_, L_.sideList.x + 20 * S()); break;

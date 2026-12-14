@@ -546,6 +546,7 @@ void App::command(std::string_view c) {
     else if (c == "quit") requestQuit();
     else if (c == "toggle-sidebar") sidebar_ = !sidebar_;
     else if (c == "toggle-pdf") pdfShown_ = !pdfShown_;
+    else if (c == "toggle-editor") toggleEditor();
     else if (c == "toggle-panel") panelShown_ = !panelShown_;
     else if (c == "problems") { panelShown_ = true; panelTab_ = 0; }
     else if (c == "log") { panelShown_ = true; panelTab_ = 1; }
@@ -554,8 +555,8 @@ void App::command(std::string_view c) {
     else if (c == "pdf-zoom-out") view_.zoomBy(1 / 1.2f, L_.pdfBody.x + L_.pdfBody.w / 2, L_.pdfBody.y + L_.pdfBody.h / 2);
     else if (c == "pdf-fit") view_.fit();
     else if (c == "set-main") { if (Tab* t = cur(); t && !t->path.empty()) { mainFile_ = t->path; setMessage("Compiling " + t->name + " from now on"); } }
-    else if (c == "next-tab") { if (!tabs_.empty()) { cur_ = (cur_ + 1) % static_cast<int>(tabs_.size()); closeCompletion(); } }
-    else if (c == "prev-tab") { if (!tabs_.empty()) { cur_ = (cur_ + static_cast<int>(tabs_.size()) - 1) % static_cast<int>(tabs_.size()); closeCompletion(); } }
+    else if (c == "next-tab") { showEditor(); if (!tabs_.empty()) { cur_ = (cur_ + 1) % static_cast<int>(tabs_.size()); closeCompletion(); } }
+    else if (c == "prev-tab") { showEditor(); if (!tabs_.empty()) { cur_ = (cur_ + static_cast<int>(tabs_.size()) - 1) % static_cast<int>(tabs_.size()); closeCompletion(); } }
     else if (c == "shortcuts") openDialog(DialogKind::Shortcuts);
     else if (c == "reveal") revealCurrent();
     else if (c == "projects") openDialog(DialogKind::Projects);
@@ -781,6 +782,7 @@ namespace syrax {
 void App::format(std::string_view open, std::string_view close) {
     TextDocument* d = doc();
     if (!d) return;
+    showEditor();
     d->buf.breakGroup();
     if (d->hasSelection()) {
         const Pos a = d->selBegin();
@@ -800,9 +802,27 @@ void App::format(std::string_view open, std::string_view close) {
     lastEdit_ = Clock::now();
 }
 
+void App::showEditor() {
+    if (editorShown_) return;
+    editorShown_ = true;
+    layout();   // whoever asked scrolls the cursor into view next
+    setFocus(Focus::Editor);
+}
+
+void App::toggleEditor() {
+    if (!editorShown_) { showEditor(); return; }
+    closeCompletion();
+    if (promptKind_ != PromptKind::None && promptKind_ != PromptKind::PdfFind) closePrompt();
+    pdfShown_ = true;
+    editorShown_ = false;
+    setFocus(Focus::Pdf);
+    layout();
+}
+
 void App::insertSnippet(std::string_view text) {
     TextDocument* d = doc();
     if (!d) return;
+    showEditor();
     setFocus(Focus::Editor);   // whatever asked for the text (a menu, a symbol, a help entry), one types on in the source
     const std::string& cl = d->buf.line(d->selBegin().line);
     const std::size_t fi = cl.find_first_not_of(" \t");

@@ -36,14 +36,16 @@ void App::layout() {
     if (sidebar_) sideW = std::clamp(std::round(sideW_ * s), 150 * s, std::max(150 * s, W * 0.4f));
     const float baseFree = W - 2 * m - act - (sideW > 0 ? sideW + m : 0);
     float pdfW = 0;
-    if (pdfShown_) {
+    if (!pdfShown_) editorShown_ = true;   // one of the two is always there
+    if (!editorShown_) pdfW = std::max(0.0f, baseFree);
+    else if (pdfShown_) {
         pdfW = pdfW_ > 0 ? std::round(pdfW_ * s) : std::round(baseFree * 0.45f);
         pdfW = std::clamp(pdfW, 260 * s, std::max(260 * s, baseFree - 360 * s - m));
     }
-    const float centerW = std::max(0.0f, baseFree - (pdfW > 0 ? pdfW + m : 0));
+    const float centerW = editorShown_ ? std::max(0.0f, baseFree - (pdfW > 0 ? pdfW + m : 0)) : 0.0f;
     float x = m;
     L_.pdf = pdfW > 0 ? Rect{x, top, pdfW, bodyH} : Rect{};
-    if (pdfW > 0) x += pdfW + m;
+    if (pdfW > 0) x += pdfW + (editorShown_ ? m : 0);
     const Rect center{x, top, centerW, bodyH};
     x += centerW;
     L_.side = sideW > 0 ? Rect{x + m, top, sideW, bodyH} : Rect{};
@@ -53,6 +55,13 @@ void App::layout() {
     if (panelShown_) panelH = std::clamp(std::round(panelH_ * s), 90 * s, std::max(90 * s, bodyH * 0.65f));
     L_.island = {center.x, center.y, center.w, std::max(0.0f, center.h - (panelH > 0 ? panelH + m : 0))};
     L_.panel = panelH > 0 ? Rect{center.x, L_.island.bottom() + m, center.w, panelH} : Rect{};
+    if (!editorShown_) {   // Problems and Log move under the PDF
+        L_.island = {center.x, top, 0, 0};
+        if (panelH > 0) {
+            L_.pdf.h = std::max(0.0f, bodyH - panelH - m);
+            L_.panel = {L_.pdf.x, L_.pdf.bottom() + m, L_.pdf.w, panelH};
+        }
+    }
 
     const float headH = std::round(uh + 14 * s);
     L_.sideHead = {L_.side.x, L_.side.y, L_.side.w, headH};
@@ -78,7 +87,8 @@ void App::layout() {
     L_.panelBody = {L_.panel.x, L_.panel.y + headH, L_.panel.w, std::max(0.0f, L_.panel.h - headH)};
 
     const float promptH = promptKind_ == PromptKind::None ? 0 : L_.rowH * static_cast<float>(prompt_.size());
-    L_.tabs = {L_.island.x, L_.island.y, L_.island.w, tabH};
+    L_.tabs = {L_.island.x, L_.island.y, std::max(0.0f, L_.island.w - tabH), tabH};
+    L_.tabsEnd = {L_.tabs.right(), L_.island.y, L_.island.w - L_.tabs.w, tabH};
     L_.prompt = {L_.island.x, L_.island.bottom() - promptH, L_.island.w, promptH};
     L_.editor = {L_.island.x, L_.island.y + tabH, L_.island.w, std::max(0.0f, L_.island.h - tabH - promptH)};
     TextDocument* d = doc();
@@ -90,8 +100,12 @@ void App::layout() {
 
     // dividers: the strips between the islands
     L_.gapSide = sideW > 0 ? Rect{center.right(), top, m, bodyH} : Rect{};
-    L_.gapPdf = pdfW > 0 ? Rect{L_.pdf.right(), top, m, bodyH} : Rect{};
-    L_.gapPanel = panelH > 0 ? Rect{center.x, L_.island.bottom(), center.w, m} : Rect{};
+    L_.gapPdf = pdfW > 0 && editorShown_ ? Rect{L_.pdf.right(), top, m, bodyH} : Rect{};
+    L_.gapPanel = panelH > 0 ? Rect{L_.panel.x, L_.panel.y - m, L_.panel.w, m} : Rect{};
+    if (!editorShown_ && promptH > 0) {   // only "Find in PDF" can be open: it sits at the foot of the PDF
+        L_.prompt = {L_.pdf.x, L_.pdf.bottom() - promptH, L_.pdf.w, promptH};
+        L_.pdfBody.h = std::max(0.0f, L_.pdfBody.h - promptH);
+    }
 
     if (pages_.isOpen() && pdfW > 0) view_.layout(pages_, L_.pdfBody, s);
     syncTabs();

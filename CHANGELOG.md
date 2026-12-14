@@ -5,6 +5,9 @@ uses [Semantic Versioning](https://semver.org/). Each release's notes on GitHub 
 
 ## [Unreleased]
 
+### Added
+- **PDF full width**: close the editor with the X at the end of its tab strip, Ctrl+Alt+E, the button in the PDF's header, or the `<>` button in the activity bar. Problems and Log then sit under the PDF. Jumping to the source (Ctrl+click in the PDF), opening a file or Find brings the editor back. A new window always starts with it shown.
+
 ## [2.4.0] - 2026-12-13
 
 ### Added
