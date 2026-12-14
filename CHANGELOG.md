@@ -10,7 +10,7 @@ uses [Semantic Versioning](https://semver.org/). Each release's notes on GitHub 
 - The welcome screen gave the same wrong key.
 
 ### Added
-- **Recent projects on the welcome screen**: with no project open, the last five are listed there. Click to open, Shift+click for a new window, the X to drop one from the list; *Show all* opens the full list. The button that picks a folder is now called *Open Project*.
+- **Recent projects on the welcome screen**: with no project open, the last five are listed there. Click to open, Shift+click for a new window, the X to drop one from the list; *Show all* opens the full list. Picking a folder with Ctrl+O is now called *Open Project* everywhere, and the Ctrl+Shift+P menu item, which shows the recent ones, is *Recent Projects*.
 - **Touchpad gestures in the PDF** (Wayland): pinch to zoom around the pointer, moving the page with your fingers as you go; a two-finger flick keeps gliding until you tap. Two-finger scrolling in both directions works as before.
 - **PDF full width**: close the editor with the X at the end of its tab strip, Ctrl+Alt+E, the button in the PDF's header, or the `<>` button in the activity bar. Problems and Log then sit under the PDF. Jumping to the source (Ctrl+click in the PDF), opening a file or Find brings the editor back. A new window always starts with it shown.
 

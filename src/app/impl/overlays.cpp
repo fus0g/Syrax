@@ -36,7 +36,7 @@ void App::openMenu(int which, const Rect& anchor) {
     const bool hasText = t && t->doc;
     if (which == BMenuFile) {
         menu_.items = {item("New File...", MNewFile, "Ctrl+N"), item("New Window", MNewWindow, "Ctrl+Alt+N"), item("Open Folder in New Window...", MFolderInNewWindow), item("New Project...", MTemplates, "Ctrl+Shift+N"), item("New Untitled Document", MNewDoc), sep(),
-                       item("Open Project...", MProjects, "Ctrl+Shift+P"), item("Open Folder...", MOpenFolder, "Ctrl+O"), item("Open File...", MOpenFile, "Ctrl+Shift+O"), sep(),
+                       item("Recent Projects...", MProjects, "Ctrl+Shift+P"), item("Open Project...", MOpenFolder, "Ctrl+O"), item("Open File...", MOpenFile, "Ctrl+Shift+O"), sep(),
                        item("Save", MSave, "Ctrl+S", hasText), item("Save As...", MSaveAs, "", hasText), item("Save All", MSaveAll, "Ctrl+Shift+S"), sep(),
                        item("Close Tab", MCloseTab, "Ctrl+W", t != nullptr), item("Close Project", MCloseProject, "", tree_.isOpen()), sep(), item("Quit", MQuit, "Ctrl+Q")};
     } else if (which == BMenuView) {
@@ -687,7 +687,7 @@ void App::drawDialog() {
         p.label(r.x + std::round(24 * s), r.y + std::round(18 * s), uiH(), "Keyboard shortcuts", theme::text);
         static constexpr std::array<std::pair<std::string_view, std::string_view>, 32> keys = {{
             {"Ctrl+Enter / F5", "Compile"}, {"Ctrl+Alt+J", "Jump from the source to the PDF"}, {"Ctrl+click in the PDF", "Jump from the PDF to the source"}, {"Double / triple click in the PDF", "Select a word / a paragraph"},
-            {"Ctrl+S", "Save"}, {"Ctrl+Shift+S", "Save all"}, {"Ctrl+O", "Open folder"}, {"Ctrl+Alt+O", "Open file"},
+            {"Ctrl+S", "Save"}, {"Ctrl+Shift+S", "Save all"}, {"Ctrl+O", "Open project"}, {"Ctrl+Alt+O", "Open file"},
             {"Ctrl+N", "New file"}, {"Ctrl+Shift+N", "New project from a template"}, {"Ctrl+W", "Close tab"}, {"Ctrl+Tab", "Next tab"},
             {"Ctrl+Alt+P / E", "Hide PDF / editor"}, {"Ctrl+J", "Problems and log"},
             {"Ctrl+F / Ctrl+H", "Find / replace"}, {"Ctrl+G", "Go to line"}, {"Ctrl+Space", "Completion"},
@@ -867,7 +867,7 @@ void App::drawProjects(const Rect& r) {
     p.label(lx, r.bottom() - 40 * s, uiH() + 6 * s, std::string("Version ") + SYRAX_VERSION, theme::lineNum);
     const float rowH = std::round(44 * s);
     float by = sub + uiH() + 40 * s;
-    for (const auto& [label, keys, id, glyph, primary] : {std::tuple<const char*, const char*, int, char32_t, bool>{"Open Folder", "Ctrl+O", BOpenFolder, mdi::FolderOpen, true},
+    for (const auto& [label, keys, id, glyph, primary] : {std::tuple<const char*, const char*, int, char32_t, bool>{"Open Project", "Ctrl+O", BOpenFolder, mdi::FolderOpen, true},
                                                          {"Open File", "Ctrl+Shift+O", BOpenFile, mdi::File, false},
                                                          {"New Project", "Ctrl+Shift+N", BTemplates, mdi::Doc, false},
                                                          {"New Document", "", BNewDoc, mdi::File, false}}) {
@@ -888,7 +888,7 @@ void App::drawProjects(const Rect& r) {
     if (list.empty()) {
         const float cy = r.y + r.h / 2 - 20 * s, cx = rx + rw / 2;
         p.labelCenter(cx, cy + 8 * s, uiH() + 10 * s, projTab_ == 0 ? "No recent projects" : "No recent files", theme::dim);
-        p.labelCenter(cx, cy + 8 * s + uiH() + 10 * s, uiH() + 10 * s, "Open a folder to get started", theme::lineNum);
+        p.labelCenter(cx, cy + 8 * s + uiH() + 10 * s, uiH() + 10 * s, "Open a project to get started", theme::lineNum);
         return;
     }
     recentMax_ = static_cast<float>(list.size()) * rowH2 - listH;
