@@ -5,6 +5,8 @@ uses [Semantic Versioning](https://semver.org/). Each release's notes on GitHub 
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-15
+
 ### Fixed
 - The View menu gave Ctrl+B for hiding the project sidebar; the key is Ctrl+Shift+B (Ctrl+B is bold).
 - The welcome screen gave the same wrong key.
